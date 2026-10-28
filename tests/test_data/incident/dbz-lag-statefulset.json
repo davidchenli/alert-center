@@ -1,0 +1,56 @@
+{
+  "incident": {
+    "condition": {
+      "conditionMatchedLog": {
+        "filter": "logName=\"projects/gcp-20221207-002/logs/Debezium_Process_Checker.log\"\nseverity=ERROR\njsonPayload.alert_name=\"Debezium-server-behind-alert\"\n",
+        "labelExtractors": {
+          "Service": "EXTRACT(jsonPayload.service_name)",
+          "Type": "EXTRACT(jsonPayload.type)"
+        },
+        "resourceContainers": [
+          "projects/351641285764"
+        ]
+      },
+      "displayName": "Log match condition",
+      "name": "projects/gcp-20221207-002/alertPolicies/1794717447051744398/conditions/1794717447051746465"
+    },
+    "condition_name": "Log match condition",
+    "documentation": {
+      "content": "PROD-BBIN-Debezium-Server-落後監控，須上線查看\n",
+      "mime_type": "text/markdown",
+      "subject": "[ALERT - Error] Debezium-server-behind-alert for Kubernetes Container with {cluster_name=prod-cdc-cluster, container_name=, location=projects/351641285764/zones/asia-east1-b, namespace_name=, pod_name=, project_id=gcp-20221207-002}"
+    },
+    "ended_at": null,
+    "incident_id": "0.nlehgtx9y98w",
+    "metadata": {
+      "system_labels": {},
+      "user_labels": {}
+    },
+    "metric": {
+      "displayName": "",
+      "labels": {},
+      "type": ""
+    },
+    "policy_name": "Debezium-server-behind-alert",
+    "resource": {
+      "labels": {
+        "cluster_name": "prod-cdc-cluster",
+        "location": "projects/351641285764/zones/asia-east1-b",
+        "project_id": "gcp-20221207-002"
+      },
+      "type": "k8s_container"
+    },
+    "resource_id": "",
+    "resource_name": "Kubernetes Container labels {cluster_name=prod-cdc-cluster, container_name=, location=projects/351641285764/zones/asia-east1-b, namespace_name=, pod_name=, project_id=gcp-20221207-002}",
+    "resource_type_display_name": "Kubernetes Container",
+    "scoping_project_id": "gcp-20221207-002",
+    "scoping_project_number": 351641285764,
+    "severity": "Error",
+    "started_at": 1734513727,
+    "state": "open",
+    "summary": "Log match condition with labels {Service=bbin-stream-pidwagers5-v1,Type=gtid} fired for Kubernetes Container with {cluster_name=prod-cdc-cluster, container_name=, location=projects/351641285764/zones/asia-east1-b, namespace_name=, pod_name=, project_id=gcp-20221207-002}.",
+    "url": "https://console.cloud.google.com/monitoring/alerting/alerts/0.nlehgtx9y98w?channelType=cloud-pubsub&project=gcp-20221207-002"
+  },
+  "version": "1.2"
+}
+

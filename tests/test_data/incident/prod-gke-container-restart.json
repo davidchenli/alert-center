@@ -1,0 +1,71 @@
+{
+   "incident":{
+      "condition":{
+         "conditionThreshold":{
+            "aggregations":[
+               {
+                  "alignmentPeriod":"60s",
+                  "perSeriesAligner":"ALIGN_RATE"
+               }
+            ],
+            "comparison":"COMPARISON_GT",
+            "duration":"0s",
+            "filter":"resource.type = \"k8s_container\" AND (resource.labels.cluster_name = \"etl-gke-cluster\" AND resource.labels.namespace_name = \"kube-ksa\") AND metric.type = \"kubernetes.io/container/restart_count\"",
+            "trigger":{
+               "count":1
+            }
+         },
+         "displayName":"PROD - GKE Container - Restart",
+         "name":"projects/gcp-20210413-002/alertPolicies/4978957293105499267/conditions/5702196955125339387"
+      },
+      "condition_name":"PROD - GKE Container - Restart",
+      "documentation":{
+         "content":"TEST-數據中台GKE Container異常重啟，須上線確認異常重啟原因",
+         "mime_type":"text/markdown",
+         "subject":"[ALERT - Critical] PROD-GKE container restart"
+      },
+      "ended_at":"None",
+      "incident_id":"0.n8t0sgzcs4y5",
+      "metadata":{
+         "system_labels":{
+
+         },
+         "user_labels":{
+
+         }
+      },
+      "metric":{
+         "displayName":"Restart count",
+         "labels":{
+
+         },
+         "type":"kubernetes.io/container/restart_count"
+      },
+      "observed_value":"0.004",
+      "policy_name":"prod-gke-container-restart",
+      "resource":{
+         "labels":{
+            "cluster_name":"etl-gke-cluster",
+            "container_name":"test",
+            "location":"asia-east1-a",
+            "namespace_name":"kube-ksa",
+            "pod_name":"test-container-alert-0",
+            "project_id":"gcp-20210413-002"
+         },
+         "type":"k8s_container"
+      },
+      "resource_display_name":"test-container-alert",
+      "resource_id":"",
+      "resource_name":"gcp-20210413-002 test-container-alert",
+      "resource_type_display_name":"Kubernetes Container",
+      "scoping_project_id":"gcp-20210413-002",
+      "scoping_project_number":859685806070,
+      "severity":"Critical",
+      "started_at":1706749014,
+      "state":"open",
+      "summary":"Restart count for gcp-20210413-002 test-container-alert is above the threshold of 0.000 with a value of 0.004.",
+      "threshold_value":"0",
+      "url":"https://console.cloud.google.com/monitoring/alerting/incidents/0.n8t0sgzcs4y5?channelType=cloud-pubsub&project=gcp-20210413-002"
+   },
+   "version":"1.2"
+}

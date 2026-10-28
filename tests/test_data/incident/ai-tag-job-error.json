@@ -1,0 +1,56 @@
+{
+  "incident": {
+    "condition": {
+      "conditionMatchedLog": {
+        "filter": "severity>=ERROR AND labels.log_type=\"error\" AND labels.service=\"ai-tag-system\" AND resource.labels.project_id=\"gcp-20221207-004\"\n",
+        "labelExtractors": {
+          "stage": "EXTRACT(jsonPayload.log.parameters.stage)",
+          "task": "EXTRACT(jsonPayload.log.parameters.task)"
+        },
+        "resourceContainers": [
+          "projects/954520123690"
+        ]
+      },
+      "displayName": "Log match condition",
+      "name": "projects/gcp-20221207-004/alertPolicies/2630100333596163384/conditions/2630100333596160401"
+    },
+    "condition_name": "Log match condition",
+    "documentation": {
+      "content": "DEV--BBIN 機器標執行錯誤，須上線確認狀況",
+      "mime_type": "text/markdown",
+      "subject": "[ALERT - Error] ai-tag-job-error for Global with {project_id=gcp-20221207-004}"
+    },
+    "ended_at": "None",
+    "incident_id": "0.nyeqdm4qsqo0",
+    "metadata": {
+      "system_labels": {
+      },
+      "user_labels": {
+      }
+    },
+    "metric": {
+      "displayName": "",
+      "labels": {
+      },
+      "type": ""
+    },
+    "policy_name": "ai-tag-job-error",
+    "resource": {
+      "labels": {
+        "project_id": "gcp-20221207-004"
+      },
+      "type": "global"
+    },
+    "resource_id": "",
+    "resource_name": "Global labels {project_id=gcp-20221207-004}",
+    "resource_type_display_name": "Global",
+    "scoping_project_id": "gcp-20221207-004",
+    "scoping_project_number": 954520123690,
+    "severity": "Error",
+    "started_at": 1760593420,
+    "state": "open",
+    "summary": "Log match condition with labels {stage=predict,task=risk_user} fired for Global with {project_id=gcp-20221207-004}.",
+    "url": "https://console.cloud.google.com/monitoring/alerting/alerts/0.nyeqdm4qsqo0?channelType=cloud-pubsub&project=gcp-20221207-004"
+  },
+  "version": "1.2"
+}

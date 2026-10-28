@@ -1,0 +1,63 @@
+{
+   "incident":{
+      "condition":{
+         "conditionMatchedLog":{
+            "filter":"resource.type=\"k8s_container\"\nresource.labels.project_id=\"gcp-20210413-002\"\nresource.labels.location=\"asia-east1-a\"\nresource.labels.cluster_name=\"etl-gke-cluster\"\nresource.labels.namespace_name=\"kube-ksa\"\n\"Trying to restore lost connection\"\n",
+            "labelExtractors":{
+               "container_name":"EXTRACT(resource.labels.container_name)"
+            },
+            "resourceContainers":[
+               "projects/859685806070"
+            ]
+         },
+         "displayName":"Log match condition",
+         "name":"projects/gcp-20210413-002/alertPolicies/17304021376266397921/conditions/17304021376266399266"
+      },
+      "condition_name":"Log match condition",
+      "documentation":{
+         "content":"TEST-連線mysql出現中斷，須上線確認debezium server是否正常",
+         "mime_type":"text/markdown",
+         "subject":"[ALERT - Error] GKE lost connection for Kubernetes Container with {cluster_name=etl-gke-cluster, container_name=bbin-meerkat-rawdata-v1, location=asia-east1-a, namespace_name=kube-ksa, pod_name=bbin-meerkat-rawdata-v1-0, project_id=gcp-20210413-002}"
+      },
+      "ended_at":"None",
+      "incident_id":"0.n8ryn8y8fd34",
+      "metadata":{
+         "system_labels":{
+
+         },
+         "user_labels":{
+
+         }
+      },
+      "metric":{
+         "displayName":"",
+         "labels":{
+
+         },
+         "type":""
+      },
+      "policy_name":"GKE lost connection",
+      "resource":{
+         "labels":{
+            "cluster_name":"etl-gke-cluster",
+            "container_name":"test",
+            "location":"asia-east1-a",
+            "namespace_name":"kube-ksa",
+            "pod_name":"bbin-meerkat-rawdata-v1-0",
+            "project_id":"gcp-20210413-002"
+         },
+         "type":"k8s_container"
+      },
+      "resource_id":"",
+      "resource_name":"Kubernetes Container labels {cluster_name=etl-gke-cluster, container_name=bbin-meerkat-rawdata-v1, location=asia-east1-a, namespace_name=kube-ksa, pod_name=bbin-meerkat-rawdata-v1-0, project_id=gcp-20210413-002}",
+      "resource_type_display_name":"Kubernetes Container",
+      "scoping_project_id":"gcp-20210413-002",
+      "scoping_project_number":859685806070,
+      "severity":"Error",
+      "started_at":1706693465,
+      "state":"open",
+      "summary":"TEST Log match condition with labels {container_name=bbin-meerkat-rawdata-v1} fired for Kubernetes Container with {cluster_name=etl-gke-cluster, container_name=bbin-meerkat-rawdata-v1, location=asia-east1-a, namespace_name=kube-ksa, pod_name=bbin-meerkat-rawdata-v1-0, project_id=gcp-20210413-002}.",
+      "url":"https://console.cloud.google.com/monitoring/alerting/incidents/0.n8ryn8y8fd34?channelType=cloud-pubsub&project=gcp-20210413-002"
+   },
+   "version":"1.2"
+}

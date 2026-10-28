@@ -1,0 +1,67 @@
+{
+   "incident":{
+      "condition":{
+         "conditionThreshold":{
+            "aggregations":[
+               {
+                  "alignmentPeriod":"300s",
+                  "perSeriesAligner":"ALIGN_MAX"
+               }
+            ],
+            "comparison":"COMPARISON_LT",
+            "duration":"0s",
+            "filter":"resource.type = \"pubsub_subscription\" AND resource.labels.project_id = \"gcp-20221207-002\" AND metric.type = \"pubsub.googleapis.com/subscription/oldest_unacked_message_age\"",
+            "thresholdValue":600,
+            "trigger":{
+               "count":1
+            }
+         },
+         "displayName":"PROD-Pub/Sub  - Oldest unacked message age",
+         "name":"projects/gcp-20221207-002/alertPolicies/15465369896613707631/conditions/1086771182851242010"
+      },
+      "condition_name":"PROD-Pub/Sub  - Oldest unacked message age",
+      "documentation":{
+         "content":"TEST-BBIN 有subscription\n最久未消費訊息時間超過10分鐘\n代表有message在pubsub內超過10分鐘都沒有被消費寫入BQ\n處理方式: \n確認是哪個subscription\n如無法排除需開P1 CASE請google協助確認狀況",
+         "mime_type":"text/markdown",
+         "subject":"[ALERT - Critical] PROD-Pub/Sub  - Oldest unacked message age on gcp-20221207-002 Cloud Pub/Sub Subscription labels {project_id=gcp-20221207-002, subscription_id=bbin-wagers-external-all-rawdata-v1.WagersDB157.wagers_ag_info-bqsub}"
+      },
+      "ended_at":"None",
+      "incident_id":"0.n9004gztek2x",
+      "metadata":{
+         "system_labels":{
+
+         },
+         "user_labels":{
+
+         }
+      },
+      "metric":{
+         "displayName":"Oldest unacked message age",
+         "labels":{
+
+         },
+         "type":"pubsub.googleapis.com/subscription/oldest_unacked_message_age"
+      },
+      "observed_value":"0.000",
+      "policy_name":"prod-pubsub-delay",
+      "resource":{
+         "labels":{
+            "project_id":"gcp-20221207-002",
+            "subscription_id":"test-bbin-wagers-external-all-rawdata-v1.WagersDB157.wagers_ag_info-bqsub"
+         },
+         "type":"pubsub_subscription"
+      },
+      "resource_id":"",
+      "resource_name":"gcp-20221207-002 Cloud Pub/Sub Subscription labels {project_id=gcp-20221207-002, subscription_id=bbin-wagers-external-all-rawdata-v1.WagersDB157.wagers_ag_info-bqsub}",
+      "resource_type_display_name":"Cloud Pub/Sub Subscription",
+      "scoping_project_id":"gcp-20221207-002",
+      "scoping_project_number":351641285764,
+      "severity":"Critical",
+      "started_at":1707185997,
+      "state":"open",
+      "summary":"Oldest unacked message age for gcp-20221207-002 Cloud Pub/Sub Subscription labels {project_id=gcp-20221207-002, subscription_id=bbin-wagers-external-all-rawdata-v1.WagersDB157.wagers_ag_info-bqsub} is below the threshold of 600.000 with a value of 0.000.",
+      "threshold_value":"600",
+      "url":"https://console.cloud.google.com/monitoring/alerting/incidents/0.n9004gztek2x?channelType=cloud-pubsub&project=gcp-20221207-002"
+   },
+   "version":"1.2"
+}

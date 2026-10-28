@@ -1,92 +1,242 @@
-# monitor-alert-center
+# Audit Monitor Alert
 
+一個 Python 服務，訂閱 GCP Pub/Sub，根據可配置的規則處理日誌條目，並發送通知到 Telegram 和 JSM 和 Google Chat。
 
+## 架構設計
 
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+本專案採用分層架構，將職責明確分離，以提高模組化和可維護性。
 
 ```
-cd existing_repo
-git remote add origin https://swissknife.vip/sre/project/sysb_project/monitor-alert-center.git
-git branch -M originmain
-git push -uf origin originmain
+src/audit_monitor_alert/
+├── domain/         # 核心領域模型，定義業務實體與規則，不依賴任何外部框架。
+│   ├── models.py
+│   └── enums.py
+│
+├── repositories/   # 數據倉儲層，負責抽象化數據的來源與儲存。
+│   ├── gateways/   #   - 存取外部數據服務，如 BigQuery。
+│   └── message_sources/ #   - 訂閱訊息來源，如 Pub/Sub。
+│
+├── services/       # 服務與應用邏輯層，負責編排業務流程。
+│   ├── process.py  #   - 核心處理流程，串連各個服務。
+│   ├── rule_handlers/ #   - 根據不同規則執行特定邏輯。
+│   ├── notifications/ #   - 處理通知發送的適配器（Telegram, JSM, Google Chat）。
+│   └── automation/    #   - 執行自動化任務（如子流程）。
+│
+└── common/         # 共用工具，提供配置、日誌等跨層共享的功能。
 ```
 
-## Integrate with your tools
+## 功能特色
 
-- [ ] [Set up project integrations](https://swissknife.vip/sre/project/sysb_project/monitor-alert-center/-/settings/integrations)
+- ✅ 從 GCP Pub/Sub 拉取訊息
+- ✅ 基於規則的日誌處理
+- ✅ YAML 配置通知規則
+- ✅ 多目標通知（Telegram、JSM、Google Chat）
+- ✅ 可擴展的 handler 系統支援自訂規則
+- ✅ 使用 structlog 的結構化日誌
+- ✅ Async/await 高效 I/O 處理
+- ✅ 完整的型別提示
 
-## Collaborate with your team
+## 監控列表
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+| 監控名稱                         | 監控內容                    | 監控頻率        |
+|------------------------------|-------------------------|-------------|
+| Debezium-server-behind-alert | 檢查 Debezium 是否落後        | 每六分鐘會執行一次   |
+| GKE lost connection          | 偵測 GKE 節點是否失去連線         | 事件觸發        |
+| gke_container_restart        | 偵測 GKE 容器是否頻繁重啟         | 事件觸發        |
+| gke-memory-util              | 監控 GKE 記憶體使用率           | 事件觸發        |
+| BigQuery-execution time      | 監控 BigQuery 查詢執行時間      | 事件觸發        |
+| bigquery-pending-job-count   | 監控 BigQuery 等待中的工作數量    | 事件觸發        |
+| pubsub-delay                 | 檢查 Pub/Sub 延遲時間         | 事件觸發        |
+| BigQuery-Job-Error           | 偵測 BigQuery 工作錯誤        | 事件觸發        |
+| bigquery-sa-job-errors       | 檢查 Service Account 查詢錯誤 | 事件觸發        |
+| dataform-job-errors          | 檢查 Dataform 工作是否有錯誤     | 事件觸發        |
+| ai-tag-job-error             | 檢查 機器標執行 是否有錯誤          | 事件觸發 |
 
-## Test and Deploy
+## 環境需求
 
-Use the built-in continuous integration in GitLab.
+- Python 3.11+
+- [uv](https://github.com/astral-sh/uv)（推薦）或 pip
+- 已啟用 Pub/Sub 的 GCP 專案
+- Telegram bot token
+- JSM API key
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+## 安裝方式
 
-***
+### 使用 uv（推薦）
 
-# Editing this README
+```bash
+# 安裝 uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# 建立虛擬環境並安裝依賴
+uv venv
+source .venv/bin/activate
+uv pip install -e .
 
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+# 執行應用程式
+uv run python -m src.audit_monitor_alert.main
+```
 
-## Name
-Choose a self-explaining name for your project.
+### 使用 pip
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```bash
+# 建立虛擬環境
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+# 安裝依賴
+pip install -e .
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+# 執行應用程式
+python -m src.audit_monitor_alert.main
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## 配置設定
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### 1. 環境變數
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+在專案根目錄下複製 `.env.local` 建立 `.env`。
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 2. 規則定義
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+通知規則定義在 Helm values 檔案中，例如 `helm_values/bbin_dev.yml`。
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### 3. 日誌標籤
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+你的 GCP 日誌必須包含 `policy_name` 標籤才會觸發處理 (針對 Incident 類型)：
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```json
+{
+  "incident": {
+    "severity": "ERROR",
+    "summary": "API timeout after 30s",
+    "policy_user_labels": {
+      "policy_name": "api_timeout"
+    }
+  }
+}
+```
 
-## License
-For open source projects, say how it is licensed.
+## 新增自訂規則
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+本系統支援兩種主要的規則類型：`Incident` 和 `Log`。您可以針對不同類型擴充自訂的處理邏輯。
+
+1.  **建立自訂 Handler**
+
+    首先，在對應的目錄下建立您的 Handler 檔案。
+    - `Incident`-based handlers: `src/audit_monitor_alert/services/rule_handlers/incident/`
+    - `Log`-based handlers: `src/audit_monitor_alert/services/rule_handlers/log/`
+
+    建議您的 Handler 繼承自對應的 Base class (`BaseIncidentHandler` 或 `BaseLogHandler`)，以重用共通邏輯。
+
+    *範例：一個自訂的 Incident Handler*
+    ```python
+    # src/audit_monitor_alert/services/rule_handlers/incident/my_custom_handler.py
+    from .base import BaseIncidentHandler
+    from ....domain.models import BaseData, IncidentData, Notification
+
+    class MyCustomIncidentHandler(BaseIncidentHandler):
+        def can_handle(self, data: BaseData) -> bool:
+            # 判斷此 Handler 是否處理此規則
+            return isinstance(data, IncidentData) and data.rule_name == "my_custom_incident"
+
+        def build_notifications(self, data: IncidentData) -> list[Notification]:
+            # 您的自訂邏輯
+            # 例如：查詢外部資料、建立特定的通知格式等
+            # 您可以重寫父類別的方法來自訂標題、優先級等
+            title = f"Custom Alert: {data.rule_name}"
+            
+            # 使用父類別的預設邏輯來建立通知主體
+            primary_parts = self._get_default_message_parts(data)
+
+            return [Notification(title=title, primary_parts=primary_parts)]
+    ```
+
+2.  **註冊您的 Handler**
+
+    建立 Handler 後，您需要在對應的 Registry 中進行註冊。
+
+    -   **對於 Incident 規則**：
+        前往 `src/audit_monitor_alert/services/rule_handlers/incident/registry.py`，匯入您的 Handler 並將其實例化後加入 `handlers` 列表中。
+
+        ```python
+        # src/audit_monitor_alert/services/rule_handlers/incident/registry.py
+        from . import my_custom_handler # 匯入您的 handler
+        # ... 其他 import
+
+        class IncidentRegistry(RuleRegistry):
+            def __init__(self, ...):
+                default_handler = default.DefaultIncidentHandler()
+                handlers = [
+                    # ... 其他 handlers
+                    my_custom_handler.MyCustomIncidentHandler(), # 加入您的 handler
+                ]
+                super().__init__(default_handler, handlers)
+        ```
+
+    -   **對於 Log 規則**：
+        同樣地，前往 `src/audit_monitor_alert/services/rule_handlers/log/registry.py`，匯入您的 Handler 並將其實例化後加入 `handlers_list` 中。
+
+        ```python
+        # src/audit_monitor_alert/services/rule_handlers/log/registry.py
+        from . import my_custom_log_handler # 匯入您的 handler
+        # ... 其他 import
+
+        class LogRegistry(RuleRegistry):
+            def __init__(self, ...):
+                # ...
+                handlers_list = [
+                    # ... 其他 handlers
+                    my_custom_log_handler.MyCustomLogHandler(...), # 加入您的 handler
+                ]
+                super().__init__(default_handler, handlers_list)
+        ```
+
+透過這個機制，您可以輕鬆地為新的日誌或事件類型擴充客製化的處理與通知邏輯，而無需修改核心處理流程。
+
+## 開發指令
+
+### 執行測試
+
+```bash
+uv run pytest
+```
+
+### 程式碼檢查
+
+```bash
+uv run ruff check .
+uv run ruff format .
+```
+
+### 型別檢查
+
+```bash
+uv run mypy src/
+```
+
+## 專案結構
+
+```
+audit-monitor-alert/
+├── .venv/                  # 虛擬環境
+├── helm_values/            # Helm 配置檔案
+├── src/                    # 原始碼
+│   └── audit_monitor_alert/
+├── tests/                  # 測試
+├── .env                    # 環境變數
+├── .gitignore              # Git 忽略檔案
+├── .python-version         # Python 版本
+├── pyproject.toml          # 專案設定與依賴
+├── uv.lock                 # 依賴版本鎖定
+└── README.md
+```
+
+## 詳細文件
+
+- 完整安裝教學請參考 [SETUP.md](SETUP.md)
+- 包含 GCP Pub/Sub 設定、Telegram/JSM/Google Chat 配置等詳細步驟
+
+## 授權
+
+MIT

@@ -1,0 +1,67 @@
+{
+   "incident":{
+      "condition":{
+         "conditionThreshold":{
+            "aggregations":[
+               {
+                  "alignmentPeriod":"300s",
+                  "crossSeriesReducer":"REDUCE_MAX",
+                  "perSeriesAligner":"ALIGN_PERCENTILE_99"
+               }
+            ],
+            "comparison":"COMPARISON_GT",
+            "duration":"0s",
+            "filter":"resource.type = \"bigquery_project\" AND metric.type = \"bigquery.googleapis.com/query/execution_times\"",
+            "thresholdValue":100,
+            "trigger":{
+               "count":1
+            }
+         },
+         "displayName":"BBGP-PROD-BigQuery - Query execution times",
+         "name":"projects/gcp-20220720-001/alertPolicies/7258823502207339084/conditions/14068939013938102415"
+      },
+      "condition_name":"BBGP-PROD-BigQuery - Query execution times",
+      "documentation":{
+         "content":"TEST-BBGP正式站 BigQuery 語法執行時間過長，會影響報表延遲，須上線確認原因。",
+         "mime_type":"text/markdown",
+         "subject":"[ALERT - Critical] BBGP-PROD-BigQuery"
+      },
+      "ended_at":"None",
+      "incident_id":"0.n906logcwxz4",
+      "metadata":{
+         "system_labels":{
+
+         },
+         "user_labels":{
+
+         }
+      },
+      "metric":{
+         "displayName":"Query execution times",
+         "labels":{
+
+         },
+         "type":"bigquery.googleapis.com/query/execution_times"
+      },
+      "observed_value":"122.789",
+      "policy_name":"BigQuery-execution time",
+      "resource":{
+         "labels":{
+            "project_id":"gcp-20220720-001"
+         },
+         "type":"bigquery_project"
+      },
+      "resource_id":"",
+      "resource_name":"gcp-20220720-001 BigQuery Project labels {project_id=gcp-20220720-001}",
+      "resource_type_display_name":"BigQuery Project",
+      "scoping_project_id":"gcp-20220720-001",
+      "scoping_project_number":1065672496786,
+      "severity":"Critical",
+      "started_at":1707203018,
+      "state":"open",
+      "summary":"Query execution times for gcp-20220720-001 BigQuery Project labels {project_id=gcp-20220720-001} is above the threshold of 100.000 with a value of 122.789.",
+      "threshold_value":"100",
+      "url":"https://console.cloud.google.com/monitoring/alerting/incidents/0.n906logcwxz4?channelType=cloud-pubsub&project=gcp-20220720-001"
+   },
+   "version":"1.2"
+}
