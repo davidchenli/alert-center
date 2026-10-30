@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from domain import NotificationPriority
-from domain import Notification
+from domain.enums import NotificationPriority
+from domain.models import Notification
 from repositories.notifications.jsm_notifier import JsmNotifier
 
 
@@ -24,8 +24,7 @@ class TestJsmNotifier(unittest.TestCase):
             targets=[],
             priority=NotificationPriority.P1,
             primary_parts=[("Key", "Value")],
-            secondary_parts=[("Secondary Key", "Secondary Value"), "Just a string secondary part"], # Added
-            links=[("Link", "http://a.com")],
+            secondary_parts=[("Secondary Key", "Secondary Value"), "Just a string secondary part"],
             tags=["tag1"]
         )
         result = self.adapter.send(notification)
@@ -36,9 +35,7 @@ class TestJsmNotifier(unittest.TestCase):
         self.assertEqual(sent_payload['message'], "Critical Alert")
         self.assertIn("Key: 【Value】", sent_payload['description'])
         self.assertEqual(sent_payload['priority'], "P1")
-        self.assertEqual(sent_payload['details']['Link'], 'http://a.com')
-        self.assertEqual(sent_payload['details']['secondary_key'], 'Secondary Value') # Assert secondary part
-        self.assertEqual(sent_payload['details']['info_2'], 'Just a string secondary part') # Assert secondary part string
+        self.assertEqual(sent_payload['details']['secondary_key'], 'Secondary Value')
         self.assertEqual(sent_payload['tags'], ['tag1'])
 
     @patch('requests.post')

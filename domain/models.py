@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from .enums import DataType, LogLevel, NotificationPriority, NotificationTarget
+from .enums import DataType, LogLevel, NotificationPriority, NotificationTarget, WebHook
 
 
 @dataclass
@@ -39,10 +39,11 @@ class CustomPayload(BaseModel):
 
 @dataclass
 class LogData(BaseData):
-    env: str
     service: str
     payload: CustomPayload
     timestamp: str
+    title: str | None = None
+    webhook: WebHook | None = None
 
     @property
     def type(self) -> DataType:
@@ -61,6 +62,7 @@ class IncidentData(BaseData):
     start_timestamp: datetime | None
     end_timestamp: datetime | None
     url: str | None
+    subject: str | None
     documentation: str | None
     observed_value: str | None
 
@@ -83,6 +85,7 @@ class Notification:
     tags: list[str] = field(default_factory=list)
     alias: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    webhook: WebHook | None = None
 
 
 @dataclass
@@ -94,19 +97,18 @@ class PubSubMessage:
 
 
 class PublishLogRequest(BaseModel):
-    env: str
     service: str
     project_id: str
     severity: LogLevel
 
     message: str = None
     alias: str | None = None
+    title: str | None = None
+    webhook: WebHook | None = None
     log: dict[str, Any] = Field(default_factory=dict)
     notification_targets: list[NotificationTarget] | None = None
     responders: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
-    resource: dict[str, Any] = Field(default_factory=dict)
-    labels: dict[str, str] = Field(default_factory=dict)
 
     def to_pubsub_payload(self) -> dict[str, Any]:
 
@@ -119,6 +121,7 @@ class PublishLogRequest(BaseModel):
             alias=self.alias,
             message=message,
             log=self.log,
+            tags=self.tags,
             notification_targets=self.notification_targets,
             responders=self.responders,
         )
@@ -126,10 +129,9 @@ class PublishLogRequest(BaseModel):
         return {
             "service": self.service,
             "project_id": self.project_id,
-            "env": self.env,
             "severity": self.severity,
-            "resource": self.resource,
-            "labels": self.labels,
+            "title": self.title,
+            "webhook": self.webhook,
             "payload": custom_payload.model_dump(mode="json"),
             "timestamp": datetime.now(timezone.utc).isoformat()
         }

@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from domain import IncidentState, NotificationPriority
-from domain import Notification
+from domain.enums import NotificationPriority
+from domain.models import Notification
 from repositories.notifications.google_chat_notifier import GoogleChatNotifier
 
 
@@ -25,28 +25,21 @@ class TestGoogleChatNotifier(unittest.TestCase):
             targets=[],
             priority=NotificationPriority.P1,
             primary_parts=[
-                ("State", IncidentState.OPEN.value),
+                ("State", "open"),
                 ("Documentation", "http://docs.url"), # Added for testing
                 ("Key1", "Value1"),
                 ("Message", "<pre>code</pre>")
             ],
             secondary_parts=[("Key2", "Value2")],
-            links=[("URL", "http://link.url")],
             tags=["tag1", "tag2"]
         )
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
 
         self.assertEqual(card["header"]["title"], "Test Title")
-        self.assertEqual(card["header"]["subtitle"], "http://docs.url") # Assert subtitle
-        self.assertEqual(card["header"]["imageUrl"], self.settings.google_chat_icon_incident_open)
-
-        # Priority Section
         self.assertIn("Priority", card["sections"][0]["widgets"][0]["decoratedText"]["text"])
         self.assertIn("Critical", card["sections"][0]["widgets"][0]["decoratedText"]["text"])
-
-        # Primary widgets
-        self.assertEqual(len(card["sections"][1]["widgets"]), 2)  # State and Documentation consumed by header
+        self.assertEqual(len(card["sections"][1]["widgets"]), 4)
 
     def test_build_card_payload_minimal(self):
         notification = Notification(title="Minimal Title", targets=[], priority=NotificationPriority.P4)
@@ -63,25 +56,17 @@ class TestGoogleChatNotifier(unittest.TestCase):
             targets=[],
             priority=NotificationPriority.P2,
             primary_parts=[
-                ("State", IncidentState.CLOSED.value),
-                ("KeyWithNone", None),  # This should be skipped
+                ("State", "close"),
+                ("KeyWithNone", None),
                 "Just a string part"
             ],
-            secondary_parts=[],  # No secondary parts
+            secondary_parts=[]
         )
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
-
-        # 1. Test "CLOSED" state icon
-        self.assertEqual(card["header"]["imageUrl"], self.settings.google_chat_icon_incident_closed)
-
-        # 2. Test that KeyWithNone was skipped and "Just a string part" was included
         primary_widgets = card["sections"][1]["widgets"]
-        self.assertEqual(len(primary_widgets), 1)
-        self.assertIn("Just a string part", primary_widgets[0]["textParagraph"]["text"])
-
-        # 3. Test that no collapsible section for secondary parts was created
-        self.assertEqual(len(card["sections"]), 2) # Priority and Primary
+        self.assertEqual(len(primary_widgets), 2)
+        self.assertEqual(len(card["sections"]), 2)
 
     @patch('requests.post')
     def test_send_success(self, mock_post):

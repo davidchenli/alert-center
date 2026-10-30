@@ -1,5 +1,0 @@
-#include:
-#  - project: "bi/data/cicd"
-#    ref: originmain
-#    file:
-#      - "/project/service/audit-monitor-alert.yml"

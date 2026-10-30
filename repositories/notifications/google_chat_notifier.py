@@ -5,7 +5,7 @@ import structlog
 
 from .notifier import Notifier
 from common.config import Settings
-from domain.enums import NotificationPriority, NotificationTarget
+from domain.enums import NotificationPriority, NotificationTarget, WebHookURL
 from domain.models import Notification
 
 logger = structlog.get_logger()
@@ -40,28 +40,8 @@ class GoogleChatNotifier(Notifier):
 
     def _build_card_payload(self, notification: Notification) -> dict:
         sections = []
-        header_subtitle = None
-
         used_key = set()
-        all_parts = notification.primary_parts + notification.secondary_parts
-        for part in all_parts:
-            if self._is_key_value_part(part):
-                key, value = part
-                if not value:
-                    continue
-
-                match key:
-                    case "Rule Name":
-                        header_subtitle = str(value)
-                        used_key.add(key)
-                    case "Documentation":
-                        header_subtitle = str(value)
-                        used_key.add(key)
-
         header = {"title": notification.title}
-        if header_subtitle:
-            header["subtitle"] = header_subtitle
-
         priority_info = self._priority_map.get(notification.priority)
         if priority_info:
             priority_widget = {
@@ -138,9 +118,15 @@ class GoogleChatNotifier(Notifier):
 
     def send(self, notification: Notification) -> bool:
         try:
+
+            send_url = self._webhook_url
+
+            webhook = notification.webhook
+            if webhook:
+                send_url = WebHookURL[webhook.name].value
             payload = self._build_card_payload(notification)
             response = requests.post(
-                self._webhook_url,
+                url=send_url,
                 json=payload,
                 timeout=10.0,
             )

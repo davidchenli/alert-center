@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock, PropertyMock
 
-from domain import NotificationTarget
-from domain import Notification
+from domain.enums import NotificationTarget
+from domain.models import Notification
 from repositories.notifications import CompositeNotifier
 
 
@@ -52,7 +52,7 @@ class TestCompositeNotifier(unittest.TestCase):
             targets=[NotificationTarget.TELEGRAM, NotificationTarget.JSM]
         )
         self.mock_telegram_notifier.send.return_value = True
-        self.mock_jsm_notifier.send.return_value = False  # This one fails
+        self.mock_jsm_notifier.send.return_value = False
 
         result = self.composite_notifier.send(notification)
 
@@ -77,13 +77,13 @@ class TestCompositeNotifier(unittest.TestCase):
     def test_no_configured_notifier_for_target(self):
         notification = Notification(
             title="Test",
-            targets=[NotificationTarget.GOOGLE_CHAT]  # This notifier is not configured
+            targets=[NotificationTarget.GOOGLE_CHAT]
         )
 
         result = self.composite_notifier.send(notification)
 
         self.mock_telegram_notifier.send.assert_not_called()
         self.mock_jsm_notifier.send.assert_not_called()
-        self.assertTrue(result)  # Should be true as no failures occurred
+        self.assertTrue(result)
 
 

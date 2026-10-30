@@ -1,4 +1,4 @@
-from enum import StrEnum
+from enum import StrEnum, Enum
 
 
 class Environment(StrEnum):
@@ -6,13 +6,10 @@ class Environment(StrEnum):
     STAGING = "staging"
     PROD = "prod"
 
+
 class Department(StrEnum):
     SRE = "sre-sysb"
-    DW = 'sr-dw'
     OP = 'it-op'
-    GT_VS = "gt-vs"
-    GT_MT = "gt-mt"
-    GM = 'gm'
 
 
 class DataType(StrEnum):
@@ -31,11 +28,6 @@ class LogLevel(StrEnum):
     EMERGENCY = "EMERGENCY"
 
 
-class IncidentState(StrEnum):
-    OPEN = "open"
-    CLOSED = "closed"
-
-
 class NotificationTarget(StrEnum):
     TELEGRAM = "telegram"
     JSM = "jsm"
@@ -49,31 +41,36 @@ class NotificationPriority(StrEnum):
     P4 = "P4"
 
 
-class NotificationStatus(StrEnum):
-    SENT = "sent"
-    PROCESSED = "processed"
-    SKIPPED_BELOW_THRESHOLD = "skipped_below_threshold"
-    SKIPPED_SNOOZED = "skipped_snoozed"
-    SKIPPED_UNHANDLED = "skipped_unhandled"
-    SKIPPED_NO_TARGET = "skipped_no_target"
-
-
 class ResponderTag(StrEnum):
     SRE = "team:SRE-SYSB"
-    DW = "team:SR-DW"
-    GT_VS = "team:GT-VS"
-    GT_MT = "team:GT-MT"
     OP = "Op_FirstRes"
-    GM = "GM_FirstRes"
 
 
+class VTeamProject(Enum):
+    GT = ['gcp-20211019-002', 'gcp-20211019-001', 'gcp-20211012-004', 'gcp-20211012-010', 'gcp-20211012-002',
+          'gcp-20211012-008', 'gcp-20211012-003', 'gcp-20211012-009', 'gcp-20211012-001', 'gcp-20211012-007',
+          'xc-casino-dev', 'xc-mid-dev', 'xc-casino-test', 'xc-mid-test', 'gcp-20250529-001', 'gcp-20250616-001',
+          'gcp-20250616-002', 'gcp-20240131-001', 'gcp-20240131-006', 'gcp-20240131-004', 'gcp-20240131-002',
+          'xc-casino-staging', 'xc-mid-staging', 'gcp-20250616-003', 'gcp-20210310-001', 'gcp-20201229-002',
+          'gcp-20231031-001', 'gcp-20191018-01', 'gcp-20210504-002', 'gcp-20190723-01', 'gcp-20210504-001',
+          'xc-casino-prod', 'xc-mid-prod', 'gcp-20250616-004']
+    DW = ["gcp-20221207-004", "gcp-20221207-003", "gcp-20220831-001", "midori-bi-data-plat-it", "xc-data-platform-qa",
+          "gcp-20240131-018", "gcp-20240131-019", "midori-bi-data-plat-staging", 'gcp-20221207-002', 'gcp-20220720-001',
+          'ph-btg-bi', 'xc-data-platform-prod']
+    DM = []
 
-class RuleName(StrEnum):
-    WAGERS_AMOUNT_ERROR = "wagers-amount-error"
-    GKE_LOST_CONNECTION = "GKE lost connection"
-    GKE_CONTAINER_RESTART = "gke_container_restart"
-    PUBSUB_DELAY = "pubsub-delay"
-    AI_TAG_JOB_ERROR = "ai-tag-job-error"
-    BIGQUERY_RESOURCE = "bigquery_resource"
-    DBT_FAILURE = "DBT Table Merge 失敗監控"
-    GCE_INSTANCE = "gce_instance"
+
+class VTeamTag(StrEnum):
+    GT = "GT"
+    DW = 'SR-DW'
+    DM = 'SR-DM'
+
+
+class WebHookURL(StrEnum):
+    SRE = "https://chat.googleapis.com/v1/spaces/AAQAeCoNc_M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=ltHx4-pUwm05XmS_EhygzUk7L2YBpTHTG6JeBMTVBIA"
+    SRE2 = "https://chat.googleapis.com/v1/spaces/AAQASEHb77Q/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=SQ-sflNaFisLnzx3VqsvnzD_ZVaX4691V0HSykEa98Y"
+
+
+class WebHook(StrEnum):
+    SRE = "sre"
+    SRE2 = "sre2"

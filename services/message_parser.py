@@ -3,14 +3,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from domain.enums import LogLevel
+from domain.enums import LogLevel, WebHook
 from domain.models import BaseData, CustomPayload, IncidentData, LogData
 
 
 class MessageParser:
     def __init__(self, env: str):
         self.project_info = f"{env.upper()}"
-        self.env = env
 
     def parse(self, message_data: dict[str, Any]) -> BaseData:
         if "incident" in message_data:
@@ -38,9 +37,13 @@ class MessageParser:
         timestamp = self.to_tw_time(
             datetime.fromisoformat(message_data.get("timestamp", datetime.now(timezone.utc).isoformat())))
 
+        webhook = None
+        webhook_target = message_data.get("webhook")
+        if message_data.get("webhook"):
+            webhook = WebHook(webhook_target)
+
         return LogData(
             raw_data=message_data,
-            env= message_data.get("env"),
             service=message_data.get("service"),
             severity=severity,
             project=project,
@@ -48,6 +51,8 @@ class MessageParser:
             resource=message_data.get("resource", {}),
             labels=message_data.get("labels", {}),
             timestamp=str(timestamp),
+            webhook=webhook,
+            title=message_data.get("title", ""),
             payload=custom_payload,
         )
 
@@ -70,7 +75,7 @@ class MessageParser:
         except ValueError:
             severity = LogLevel.INFO
 
-        project_id = incident.get("scoping_project_id")
+        project_id = incident.get('resource', {}).get("labels", {}).get("project_id")
         project = f"{project_id} ({self.project_info})"
 
         start_timestamp = self.to_tw_time(datetime.fromtimestamp(incident["started_at"])) if incident.get(
@@ -91,6 +96,7 @@ class MessageParser:
             start_timestamp=start_timestamp,
             end_timestamp=end_timestamp,
             url=incident.get("url"),
+            subject=incident.get("documentation", {}).get("subject"),
             documentation=incident.get("documentation", {}).get("content"),
-            observed_value=incident.get("observed_value"),
+            observed_value=incident.get("metric", {}).get("labels", {}).get("value")
         )

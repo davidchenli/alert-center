@@ -4,9 +4,15 @@ from domain.models import BaseData, Notification
 
 
 class RuleHandler(ABC):
-    @abstractmethod
+
     def can_handle(self, data: BaseData) -> bool:
-        ...
+        return True
+
+    def pre_check(self, data: BaseData) -> bool:
+        return True
+
+    def post_process(self, data: BaseData) -> None:
+        pass
 
     def handle(self, data: BaseData) -> list[Notification]:
         if not self.pre_check(data):
@@ -18,12 +24,6 @@ class RuleHandler(ABC):
 
         return notifications
 
-    def pre_check(self, data: BaseData) -> bool:
-        return True
-
     @abstractmethod
     def build_notifications(self, data: BaseData) -> list[Notification]:
         ...
-
-    def post_process(self, data: BaseData) -> None:
-        pass

@@ -3,8 +3,8 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from domain import NotificationPriority
-from domain import Notification
+from domain.enums import NotificationPriority
+from domain.models import Notification
 from repositories.notifications import TelegramNotifier
 
 
@@ -20,7 +20,6 @@ class TestTelegramNotifier(unittest.TestCase):
             priority=NotificationPriority.P2,
             primary_parts=[("Primary Key", "Value")],
             secondary_parts=[("Secondary Key", "Another Value")],
-            links=[("Google", "http://google.com")],
             tags=["test-tag", "another-tag"],
         )
 
@@ -28,11 +27,10 @@ class TestTelegramNotifier(unittest.TestCase):
         separator = "\n--------------------------------------------------\n"
         parts = formatted.split(separator)
 
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 3)
         self.assertEqual("🟠 <b>Test Full Notification</b>", parts[0])
         self.assertEqual("<b>Primary Key</b>: 【Value】", parts[1])
-        self.assertEqual('<b>Links:</b> <a href="http://google.com">Google</a>', parts[2])
-        self.assertEqual("#test_tag #another_tag", parts[3])
+        self.assertEqual("#test_tag #another_tag", parts[2])
 
     def test_format_message_minimal(self):
         notification = Notification(title="Test Minimal", targets=[], priority=NotificationPriority.P4)
@@ -47,18 +45,15 @@ class TestTelegramNotifier(unittest.TestCase):
             targets=[],
             priority=NotificationPriority.P1,
             primary_parts=[("Key", "Value")],
-            links=[("Link", "http://a.com")],
             tags=["a-tag"],
         )
         formatted = self.adapter._format_message(notification)
         separator = "\n--------------------------------------------------\n"
         parts = formatted.split(separator)
 
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 3)
         self.assertEqual("🔴 <b>Test No Secondary</b>", parts[0])
         self.assertEqual("<b>Key</b>: 【Value】", parts[1])
-        self.assertIn("http://a.com", parts[2])
-        self.assertEqual("#a_tag", parts[3])
 
     @patch('time.sleep')
     @patch('requests.post')

@@ -92,7 +92,6 @@ class ProcessMessage:
     def _process_message(self, message: PubSubMessage) -> None:
         try:
             data = self._parser.parse(message.data)
-
             handler = self._find_handler(data)
             if not handler:
                 return
@@ -118,8 +117,7 @@ class ProcessMessage:
                 logger.debug("No notification required", rule_name=data.rule_name)
         except Exception as e:
             logger.exception("Error processing message", error=str(e), message_data=message.data)
-            # self._send_fallback_notification(e, message)
-            raise e
+            self._send_fallback_notification(e, message)
 
     def run(self) -> None:
         logger.info("Starting message processing...")
