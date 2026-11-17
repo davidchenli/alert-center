@@ -1,3 +1,4 @@
+import os
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -189,7 +190,8 @@ def create_app() -> FastAPI:
 
 def main() -> None:
     web_app = create_app()
-    uvicorn.run(web_app, host="0.0.0.0", port=80)
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run(web_app, host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
