@@ -40,6 +40,10 @@ class GoogleChatNotifier(Notifier):
 
     def _build_card_payload(self, notification: Notification) -> dict:
         sections = []
+        buttons = []
+        if notification.links:
+            buttons = [{"text": f"Open {key}", "onClick": {"openLink": {"url": value}}} for key, value in
+                       notification.links]
         used_key = set()
         header = {"title": notification.title}
         priority_info = self._priority_map.get(notification.priority)
@@ -64,6 +68,9 @@ class GoogleChatNotifier(Notifier):
                     "widgets": secondary_widgets,
                 }
             )
+
+        if buttons:
+            sections.append({"widgets": [{"buttonList": {"buttons": buttons}}]})
 
         if notification.tags:
             chips = self._build_chips_from_tags(notification)

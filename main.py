@@ -1,8 +1,13 @@
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import structlog
 import uvicorn
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, JobExecutionEvent
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, HTTPException
 
 from common.config import Settings
@@ -11,6 +16,7 @@ from domain.models import PublishLogRequest
 from repositories.message_sources import PubSubMessageSource
 from repositories.notifications import CompositeNotifier, GoogleChatNotifier, JsmNotifier, TelegramNotifier
 from repositories.publish_resource import PubSubPublisher
+from services.cronjob.certificate_monitor import CertificateMonitor
 from services.message_parser import MessageParser
 from services.process import ProcessMessage
 from services.rule_handlers.incident.registry import IncidentRegistry
@@ -63,14 +69,70 @@ def create_app() -> FastAPI:
         notifier=composite_notifier,
     )
 
+    job_history: dict[str, dict] = {}
+
+    def job_listener(event: JobExecutionEvent) -> None:
+        now_str = datetime.now(ZoneInfo("Asia/Taipei")).isoformat()
+        if event.exception:
+            logger.error(
+                "Scheduled job failed",
+                job_id=event.job_id,
+                error=str(event.exception),
+            )
+            job_history[event.job_id] = {
+                "last_run_at": now_str,
+                "status": "ERROR",
+                "error": str(event.exception),
+            }
+        else:
+            logger.info(
+                "Scheduled job executed successfully",
+                job_id=event.job_id,
+            )
+            job_history[event.job_id] = {
+                "last_run_at": now_str,
+                "status": "SUCCESS",
+                "error": None,
+            }
+
+    scheduler = AsyncIOScheduler(timezone="Asia/Taipei")
+    scheduler.add_listener(job_listener, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
+
+    for target in settings.cert_monitor_target:
+        monitor = CertificateMonitor(
+            settings=settings,
+            publisher=publisher,
+            product=target["product"],
+            monitor_project_id=target["monitor_project_id"],
+            monitor_chat_target=target["monitor_chat_target"],
+        )
+        job_id = f"cert_monitor_{target['product']}"
+        scheduler.add_job(
+            monitor.run,
+            trigger=CronTrigger(hour=10, minute=0, timezone="Asia/Taipei"),
+            id=job_id,
+            name=f"Cert Monitor ({target['monitor_project_id']})",
+            replace_existing=True,
+        )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        logger.info("Starting message processing in background...")
+        logger.info("Starting message processing and scheduler in background...")
         use_case.run()
+        scheduler.start()
+
+        for job in scheduler.get_jobs():
+            logger.info(
+                "Registered scheduled job",
+                job_id=job.id,
+                name=job.name,
+                next_run_time=str(job.next_run_time),
+            )
 
         yield
 
         logger.info("Initiating graceful shutdown...")
+        scheduler.shutdown(wait=False)
         use_case.stop()
         logger.info("Shutdown complete.")
 
@@ -79,6 +141,7 @@ def create_app() -> FastAPI:
     @web_app.get("/")
     def health_check():
         return {"status": "OK"}
+
     @web_app.post("/publish")
     async def publish_endpoint(req: PublishLogRequest):
         try:
@@ -95,13 +158,38 @@ def create_app() -> FastAPI:
             logger.error("Failed to publish message", error=str(e))
             raise HTTPException(status_code=500, detail=f"Failed to publish: {str(e)}")
 
+    @web_app.get("/jobs/status")
+    def get_all_jobs_status():
+        jobs_info = []
+        for job in scheduler.get_jobs():
+            jobs_info.append(
+                {
+                    "job_id": job.id,
+                    "name": job.name,
+                    "next_run_time": str(job.next_run_time),
+                    "last_execution": job_history.get(job.id, {"status": "NEVER_RUN"}),
+                }
+            )
+        return {
+            "scheduler_running": scheduler.running,
+            "jobs": jobs_info,
+        }
+
+    @web_app.post("/jobs/{job_id}/trigger")
+    def trigger_job_now(job_id: str):
+        job = scheduler.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
+        job.modify(next_run_time=datetime.now(ZoneInfo("Asia/Taipei")))
+        return {"status": "triggered", "job_id": job_id}
+
     logger.info("Application initialized successfully")
     return web_app
 
 
 def main() -> None:
     web_app = create_app()
-    uvicorn.run(web_app, host="0.0.0.0", port=8000)
+    uvicorn.run(web_app, host="0.0.0.0", port=80)
 
 
 if __name__ == "__main__":

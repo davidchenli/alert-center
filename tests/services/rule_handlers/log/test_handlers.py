@@ -51,7 +51,7 @@ def custom_log_data(sample_custom_payload):
         payload=sample_custom_payload,
         timestamp=now.isoformat(),
         title=None,
-        webhook=WebHook.SRE,
+        webhook=WebHook.SRE_TEST,
     )
 
 
@@ -145,5 +145,5 @@ def test_custom_error_build_notifications_success(custom_error_handler, custom_l
     assert notification.priority == NotificationPriority.P2
     assert notification.targets == [NotificationTarget.GOOGLE_CHAT]
     assert notification.alias == "ai-tag-error-alias"
-    assert notification.webhook == WebHook.SRE
+    assert notification.webhook == WebHook.SRE_TEST
     assert notification.metadata == {"jsonPayload": {"message": "raw log payload"}}

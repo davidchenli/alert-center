@@ -1,242 +1,191 @@
-# Audit Monitor Alert
+# Monitor Alert Center (SRE 監控告警中心)
 
-一個 Python 服務，訂閱 GCP Pub/Sub，根據可配置的規則處理日誌條目，並發送通知到 Telegram 和 JSM 和 Google Chat。
+整合 GCP Pub/Sub 事件消費、日誌/事件分流路由（Google Chat、Jira Service Management、Telegram）以及定時憑證效期巡檢（GCP Secret Manager）的 FastAPI 微服務。
 
-## 架構設計
+---
 
-本專案採用分層架構，將職責明確分離，以提高模組化和可維護性。
+## 核心功能與架構
 
-```
-src/audit_monitor_alert/
-├── domain/         # 核心領域模型，定義業務實體與規則，不依賴任何外部框架。
-│   ├── models.py
-│   └── enums.py
-│
-├── repositories/   # 數據倉儲層，負責抽象化數據的來源與儲存。
-│   ├── gateways/   #   - 存取外部數據服務，如 BigQuery。
-│   └── message_sources/ #   - 訂閱訊息來源，如 Pub/Sub。
-│
-├── services/       # 服務與應用邏輯層，負責編排業務流程。
-│   ├── process.py  #   - 核心處理流程，串連各個服務。
-│   ├── rule_handlers/ #   - 根據不同規則執行特定邏輯。
-│   ├── notifications/ #   - 處理通知發送的適配器（Telegram, JSM, Google Chat）。
-│   └── automation/    #   - 執行自動化任務（如子流程）。
-│
-└── common/         # 共用工具，提供配置、日誌等跨層共享的功能。
-```
+1. **Pub/Sub 訊息消費與告警路由 (`ProcessMessage`)**
+   * 背景持續監聽指定的 GCP Pub/Sub Subscription，自動解析 **GCP Cloud Monitoring Incident** 與 **自訂應用程式 Log**。
+   * 依據 `vteam`、`department`、`severity` 動態映射告警優先級（P1–P4）、對應負責團隊標籤，並分發至 **Google Chat**、**JSM** 或 **Telegram**。
+2. **日誌發布 API (`POST /publish`)**
+   * 提供統一的 RESTful 介面，將結構化錯誤或告警事件發布至 GCP Pub/Sub Topic，進入統一的告警分發管線。
+3. **Secret Manager 憑證定時巡檢 (`CertificateMonitor`)**
+   * 透過 `APScheduler` 於每日 **台灣時間（Asia/Taipei）早上 10:00** 自動執行。
+   * 掃描各目標 GCP 專案中名稱以 `-cert` 結尾的 Secret，檢查 X.509 憑證剩餘效期（預設門檻 `<= 60 天`）、無有效啟用版本（`NO_ENABLED_VERSION`）或解析異常（`PARSE_ERROR`），異常時自動發布 `CRITICAL` 告警至 Google Chat。
 
-## 功能特色
+---
 
-- ✅ 從 GCP Pub/Sub 拉取訊息
-- ✅ 基於規則的日誌處理
-- ✅ YAML 配置通知規則
-- ✅ 多目標通知（Telegram、JSM、Google Chat）
-- ✅ 可擴展的 handler 系統支援自訂規則
-- ✅ 使用 structlog 的結構化日誌
-- ✅ Async/await 高效 I/O 處理
-- ✅ 完整的型別提示
+## 環境變數設定
 
-## 監控列表
+請於專案根目錄建立 `.env` 檔案或透過容器環境變數注入以下參數：
 
-| 監控名稱                         | 監控內容                    | 監控頻率        |
-|------------------------------|-------------------------|-------------|
-| Debezium-server-behind-alert | 檢查 Debezium 是否落後        | 每六分鐘會執行一次   |
-| GKE lost connection          | 偵測 GKE 節點是否失去連線         | 事件觸發        |
-| gke_container_restart        | 偵測 GKE 容器是否頻繁重啟         | 事件觸發        |
-| gke-memory-util              | 監控 GKE 記憶體使用率           | 事件觸發        |
-| BigQuery-execution time      | 監控 BigQuery 查詢執行時間      | 事件觸發        |
-| bigquery-pending-job-count   | 監控 BigQuery 等待中的工作數量    | 事件觸發        |
-| pubsub-delay                 | 檢查 Pub/Sub 延遲時間         | 事件觸發        |
-| BigQuery-Job-Error           | 偵測 BigQuery 工作錯誤        | 事件觸發        |
-| bigquery-sa-job-errors       | 檢查 Service Account 查詢錯誤 | 事件觸發        |
-| dataform-job-errors          | 檢查 Dataform 工作是否有錯誤     | 事件觸發        |
-| ai-tag-job-error             | 檢查 機器標執行 是否有錯誤          | 事件觸發 |
+| 變數名稱 | 必填 | 預設值 | 說明 |
+| :--- | :---: | :--- | :--- |
+| `ENV` | 是 | - | 執行環境 (`test` / `staging` / `prod`)，決定載入的憑證監控目標清單 |
+| `PROJECT_ID` | 是 | - | 承載 Pub/Sub Topic 與 Subscription 的 GCP Project ID |
+| `SUBSCRIPTION_ID` | 是 | - | 監聽告警訊息的 Pub/Sub Subscription ID |
+| `TOPIC_ID` | 是 | - | 發布告警訊息的 Pub/Sub Topic ID |
+| `SERVICE` | 否 | `SRE-監控告警` | 服務顯示名稱 |
+| `LOG_LEVEL` | 否 | `INFO` | 日誌等級 (`DEBUG` / `INFO` / `WARNING` / `ERROR`) |
+| `PUBSUB_MAX_MESSAGES` | 否 | `1` | 單次拉取 Pub/Sub 訊息的最大數量 |
+| `TELEGRAM_BOT_TOKEN` | 否 | `None` | Telegram Bot Token（用於通知與未預期錯誤的 Fallback 告警） |
+| `TELEGRAM_CHAT_ID` | 否 | `None` | Telegram Chat ID |
+| `JSM_API_KEY` | 否 | `None` | Jira Service Management 整合 API Key |
+| `GOOGLE_CHAT_WEBHOOK_URL` | 否 | `SRE_TEST` | 預設 Google Chat Webhook URL |
 
-## 環境需求
+### 憑證巡檢目標設定 (`common/config.py`)
+系統會依據 `ENV` 自動載入 `FULL_CERT_MONITOR_TARGETS` 中對應的目標清單，每個目標皆會建立獨立的排程任務（`job_id` 格式為 `cert_monitor_{product}`）：
 
-- Python 3.11+
-- [uv](https://github.com/astral-sh/uv)（推薦）或 pip
-- 已啟用 Pub/Sub 的 GCP 專案
-- Telegram bot token
-- JSM API key
-
-## 安裝方式
-
-### 使用 uv（推薦）
-
-```bash
-# 安裝 uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# 建立虛擬環境並安裝依賴
-uv venv
-source .venv/bin/activate
-uv pip install -e .
-
-# 執行應用程式
-uv run python -m src.audit_monitor_alert.main
-```
-
-### 使用 pip
-
-```bash
-# 建立虛擬環境
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# 安裝依賴
-pip install -e .
-
-# 執行應用程式
-python -m src.audit_monitor_alert.main
-```
-
-## 配置設定
-
-### 1. 環境變數
-
-在專案根目錄下複製 `.env.local` 建立 `.env`。
-
-### 2. 規則定義
-
-通知規則定義在 Helm values 檔案中，例如 `helm_values/bbin_dev.yml`。
-
-### 3. 日誌標籤
-
-你的 GCP 日誌必須包含 `policy_name` 標籤才會觸發處理 (針對 Incident 類型)：
-
-```json
-{
-  "incident": {
-    "severity": "ERROR",
-    "summary": "API timeout after 30s",
-    "policy_user_labels": {
-      "policy_name": "api_timeout"
-    }
-  }
+```python
+FULL_CERT_MONITOR_TARGETS = {
+    "test": [
+        {"product": "bbin-dev", "monitor_project_id": "gcp-20221207-004", "monitor_chat_target": "sre-test"}
+    ],
+    "staging": [],
+    "prod": []
 }
 ```
 
-## 新增自訂規則
+---
 
-本系統支援兩種主要的規則類型：`Incident` 和 `Log`。您可以針對不同類型擴充自訂的處理邏輯。
+## 本地啟動與部署
 
-1.  **建立自訂 Handler**
-
-    首先，在對應的目錄下建立您的 Handler 檔案。
-    - `Incident`-based handlers: `src/audit_monitor_alert/services/rule_handlers/incident/`
-    - `Log`-based handlers: `src/audit_monitor_alert/services/rule_handlers/log/`
-
-    建議您的 Handler 繼承自對應的 Base class (`BaseIncidentHandler` 或 `BaseLogHandler`)，以重用共通邏輯。
-
-    *範例：一個自訂的 Incident Handler*
-    ```python
-    # src/audit_monitor_alert/services/rule_handlers/incident/my_custom_handler.py
-    from .base import BaseIncidentHandler
-    from ....domain.models import BaseData, IncidentData, Notification
-
-    class MyCustomIncidentHandler(BaseIncidentHandler):
-        def can_handle(self, data: BaseData) -> bool:
-            # 判斷此 Handler 是否處理此規則
-            return isinstance(data, IncidentData) and data.rule_name == "my_custom_incident"
-
-        def build_notifications(self, data: IncidentData) -> list[Notification]:
-            # 您的自訂邏輯
-            # 例如：查詢外部資料、建立特定的通知格式等
-            # 您可以重寫父類別的方法來自訂標題、優先級等
-            title = f"Custom Alert: {data.rule_name}"
-            
-            # 使用父類別的預設邏輯來建立通知主體
-            primary_parts = self._get_default_message_parts(data)
-
-            return [Notification(title=title, primary_parts=primary_parts)]
-    ```
-
-2.  **註冊您的 Handler**
-
-    建立 Handler 後，您需要在對應的 Registry 中進行註冊。
-
-    -   **對於 Incident 規則**：
-        前往 `src/audit_monitor_alert/services/rule_handlers/incident/registry.py`，匯入您的 Handler 並將其實例化後加入 `handlers` 列表中。
-
-        ```python
-        # src/audit_monitor_alert/services/rule_handlers/incident/registry.py
-        from . import my_custom_handler # 匯入您的 handler
-        # ... 其他 import
-
-        class IncidentRegistry(RuleRegistry):
-            def __init__(self, ...):
-                default_handler = default.DefaultIncidentHandler()
-                handlers = [
-                    # ... 其他 handlers
-                    my_custom_handler.MyCustomIncidentHandler(), # 加入您的 handler
-                ]
-                super().__init__(default_handler, handlers)
-        ```
-
-    -   **對於 Log 規則**：
-        同樣地，前往 `src/audit_monitor_alert/services/rule_handlers/log/registry.py`，匯入您的 Handler 並將其實例化後加入 `handlers_list` 中。
-
-        ```python
-        # src/audit_monitor_alert/services/rule_handlers/log/registry.py
-        from . import my_custom_log_handler # 匯入您的 handler
-        # ... 其他 import
-
-        class LogRegistry(RuleRegistry):
-            def __init__(self, ...):
-                # ...
-                handlers_list = [
-                    # ... 其他 handlers
-                    my_custom_log_handler.MyCustomLogHandler(...), # 加入您的 handler
-                ]
-                super().__init__(default_handler, handlers_list)
-        ```
-
-透過這個機制，您可以輕鬆地為新的日誌或事件類型擴充客製化的處理與通知邏輯，而無需修改核心處理流程。
-
-## 開發指令
-
-### 執行測試
-
+### 1. 安裝依賴
 ```bash
-uv run pytest
+pip install -r requirements.txt
 ```
 
-### 程式碼檢查
-
+### 2. 啟動服務
+服務預設監聽 `0.0.0.0:80`（本機測試若無 root 權限可自行調整埠號或透過 Docker 映射）：
 ```bash
-uv run ruff check .
-uv run ruff format .
+python main.py
 ```
 
-### 型別檢查
+### 3. GCP IAM 權限需求
+執行此服務的 Service Account 需具備以下權限：
+* **Pub/Sub**：`roles/pubsub.publisher`、`roles/pubsub.subscriber`
+* **Secret Manager（針對所有受監控的專案）**：`roles/secretmanager.viewer`、`roles/secretmanager.secretAccessor`
 
-```bash
-uv run mypy src/
-```
+---
 
-## 專案結構
+## API 呼叫說明
 
-```
-audit-monitor-alert/
-├── .venv/                  # 虛擬環境
-├── helm_values/            # Helm 配置檔案
-├── src/                    # 原始碼
-│   └── audit_monitor_alert/
-├── tests/                  # 測試
-├── .env                    # 環境變數
-├── .gitignore              # Git 忽略檔案
-├── .python-version         # Python 版本
-├── pyproject.toml          # 專案設定與依賴
-├── uv.lock                 # 依賴版本鎖定
-└── README.md
-```
+### 1. 健康檢查
+確認服務是否正常存活。
 
-## 詳細文件
+* **Endpoint**: `GET /`
+* **cURL 範例**:
+  ```bash
+  curl -X GET http://localhost:80/
+  ```
+* **回應範例 (`200 OK`)**:
+  ```json
+  {
+    "status": "OK"
+  }
+  ```
 
-- 完整安裝教學請參考 [SETUP.md](SETUP.md)
-- 包含 GCP Pub/Sub 設定、Telegram/JSM/Google Chat 配置等詳細步驟
+---
 
-## 授權
+### 2. 發布告警日誌至 Pub/Sub
+外部服務可透過此端點發送結構化告警日誌，經由 Pub/Sub 轉發至對應的通訊軟體與值班人員。
 
-MIT
+* **Endpoint**: `POST /publish`
+* **Headers**: `Content-Type: application/json`
+* **Request Body 欄位說明**:
+  * `service` (`string`, 必填): 發送告警的服務名稱
+  * `project_id` (`string`, 必填): 發生異常的 GCP Project ID
+  * `message` (`string`, 必填): 告警摘要訊息
+  * `severity` (`string`, 選填): 嚴重等級（`INFO` / `WARNING` / `ERROR` / `CRITICAL` 等）
+  * `title` (`string`, 選填): 自訂告警卡片標題
+  * `tags` (`list[string]`, 選填): 額外標籤（如產品線名稱）
+  * `responders` (`list[string]`, 選填): 負責部門代碼（如 `sre-sysb`），會自動轉換為對應標籤
+  * `log` (`object`, 選填): 詳細錯誤資訊。若包含 `error_detail` 欄位，Google Chat 卡片會自動以 `<pre><code>` 等寬區塊格式化顯示
+  * `notification_targets` (`list[string]`, 選填): 指定發送管道（如 `["google_chat"]`、`["telegram"]`、`["jsm"]`）
+  * `webhook` (`string`, 選填): 指定 Google Chat Webhook 目標名稱（如 `sre-test`）
+
+* **cURL 範例**:
+  ```bash
+  curl -X POST http://localhost:80/publish \
+    -H "Content-Type: application/json" \
+    -d '{
+      "service": "payment-api",
+      "project_id": "gcp-20221207-004",
+      "title": "資料庫連線逾時",
+      "severity": "CRITICAL",
+      "tags": ["bbin-dev"],
+      "responders": ["sre-sysb"],
+      "message": "連接主資料庫失敗，重試 3 次後逾時",
+      "log": {
+        "retry_count": 3,
+        "error_detail": "psycopg2.OperationalError: connection to server at \"10.0.1.5\", port 5432 failed: timeout expired"
+      },
+      "notification_targets": ["google_chat"],
+      "webhook": "sre-test"
+    }'
+  ```
+* **成功回應 (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "message_id": "1234567890123456"
+  }
+  ```
+
+---
+
+### 3. 查詢所有排程任務狀態
+檢視目前 `APScheduler` 運行狀態、所有已註冊的憑證巡檢任務、下次預計執行時間（台北時間），以及最近一次的執行結果。
+
+* **Endpoint**: `GET /jobs/status`
+* **cURL 範例**:
+  ```bash
+  curl -X GET http://localhost:80/jobs/status
+  ```
+* **回應範例 (`200 OK`)**:
+  ```json
+  {
+    "scheduler_running": true,
+    "jobs": [
+      {
+        "job_id": "cert_monitor_bbin-dev",
+        "name": "Cert Monitor (gcp-20221207-004)",
+        "next_run_time": "2026-11-18 10:00:00+08:00",
+        "last_execution": {
+          "last_run_at": "2026-11-17T10:00:00.128491+08:00",
+          "status": "SUCCESS",
+          "error": null
+        }
+      }
+    ]
+  }
+  ```
+  *(註：若服務剛啟動尚未執行過，該任務的 `last_execution` 會顯示 `{"status": "NEVER_RUN"}`。)*
+
+---
+
+### 4. 手動立即觸發指定排程任務
+不需等待隔日早上 10:00，立即在背景執行一次指定的憑證巡檢任務（執行完畢後不影響原有的每日 10:00 排程）。
+
+* **Endpoint**: `POST /jobs/{job_id}/trigger`
+* **Path Parameter**:
+  * `job_id`: 任務 ID，可透過 `GET /jobs/status` 查詢取得（格式為 `cert_monitor_{product}`，例如 `cert_monitor_bbin-dev`）。
+* **cURL 範例**:
+  ```bash
+  curl -X POST http://localhost:80/jobs/cert_monitor_bbin-dev/trigger
+  ```
+* **成功回應 (`200 OK`)**:
+  ```json
+  {
+    "status": "triggered",
+    "job_id": "cert_monitor_bbin-dev"
+  }
+  ```
+* **錯誤回應 (`404 Not Found`)**:
+  ```json
+  {
+    "detail": "Job 'invalid_job_id' not found"
+  }
+  ```

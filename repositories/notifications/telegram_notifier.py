@@ -45,6 +45,12 @@ class TelegramNotifier(Notifier):
             message_parts.append(separator)
             message_parts.append(main_content)
 
+        if notification.links:
+            url_lines = [f'<a href="{value}">{key}</a>' for key, value in notification.links]
+            url_block = "<b>Links:</b> " + ", ".join(url_lines)
+            message_parts.append(separator)
+            message_parts.append(url_block)
+
         if notification.tags:
             final_tags = []
             for tag in notification.tags:

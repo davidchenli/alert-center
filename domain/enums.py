@@ -67,10 +67,12 @@ class VTeamTag(StrEnum):
 
 
 class WebHookURL(StrEnum):
-    SRE = "https://chat.googleapis.com/v1/spaces/AAQAeCoNc_M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=ltHx4-pUwm05XmS_EhygzUk7L2YBpTHTG6JeBMTVBIA"
-    SRE2 = "https://chat.googleapis.com/v1/spaces/AAQASEHb77Q/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=SQ-sflNaFisLnzx3VqsvnzD_ZVaX4691V0HSykEa98Y"
+    SRE_PROD = "https://chat.googleapis.com/v1/spaces/AAQAeCoNc_M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=ltHx4-pUwm05XmS_EhygzUk7L2YBpTHTG6JeBMTVBIA"
+    SRE_TEST = "https://chat.googleapis.com/v1/spaces/AAQASEHb77Q/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=SQ-sflNaFisLnzx3VqsvnzD_ZVaX4691V0HSykEa98Y"
+    SRE_SR = "https://chat.googleapis.com/v1/spaces/AAQAzuTXw2s/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=cBYrfv3Ib5d3Nf3cb-51yaIIZ4TghbzGHih0qhu36Zk"
 
 
 class WebHook(StrEnum):
-    SRE = "sre"
-    SRE2 = "sre2"
+    SRE_PROD = "sre-prod"
+    SRE_TEST = "sre-test"
+    SRE_SR = "sre-sr"

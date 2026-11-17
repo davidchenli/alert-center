@@ -53,6 +53,34 @@ class DefaultIncidentHandler(RuleHandler, ABC):
             return NotificationPriority.P4
         return self._PRIORITY_MAPPING.get(data.severity, NotificationPriority.P3)
 
+    def _get_actual_vteam(self, project_id: str | None) -> str | None:
+        if not project_id:
+            return None
+        return next(
+            (VTeamTag[item.name].value for item in VTeamProject if project_id in item.value),
+            None
+        )
+
+    def can_handle(self, data: IncidentData) -> bool:
+        if not data.raw_data:
+            return False
+        user_labels = data.raw_data.get("policy_user_labels")
+        if not isinstance(user_labels, dict):
+            return False
+
+        vteam_value = user_labels.get("vteam")
+        if not vteam_value:
+            return False
+        actual_vteam = self._get_actual_vteam(data.project_id)
+        logger.warning(
+            "DEBUG_CAN_HANDLE",
+            vteam_from_label=vteam_value.upper(),
+            actual_vteam=actual_vteam,
+            project_id=data.project_id,
+            result=(vteam_value.upper() == actual_vteam),
+        )
+        return vteam_value.upper() == actual_vteam
+
     def get_targets(self, data: IncidentData) -> list[NotificationTarget]:
         user_labels = data.raw_data.get("policy_user_labels") or {}
         notification_map = [item.value for item in NotificationTarget]
@@ -73,19 +101,16 @@ class DefaultIncidentHandler(RuleHandler, ABC):
         return None
 
     def get_tags(self, data: IncidentData) -> list[str]:
-
         user_labels = data.raw_data.get("policy_user_labels") or {}
-        project_id = data.project_id
         if not isinstance(user_labels, dict):
             return []
 
         user_label_map = [item.value for item in Department]
         tags = [ResponderTag[Department(value).name].value for key, value in user_labels.items() if
-                "team" in key and value in user_label_map]
-        for item in VTeamProject:
-            if project_id in item.value:
-                tags.append(VTeamTag[item.name].value)
-                break
+                "group" in key and value in user_label_map]
+        vteam_value = self._get_actual_vteam(data.project_id)
+        if vteam_value:
+            tags.append(vteam_value)
         return tags
 
     def get_title(self, data: IncidentData) -> str:
@@ -95,6 +120,12 @@ class DefaultIncidentHandler(RuleHandler, ABC):
 
     def get_alias(self, data: IncidentData) -> str | None:
         return None
+
+    def get_links(self, data: IncidentData) -> list[tuple[str, str]]:
+        links = []
+        if data.url:
+            links.append(("URL", data.url))
+        return links
 
     def build_notifications(self, data: IncidentData) -> list[Notification]:
 
@@ -107,6 +138,7 @@ class DefaultIncidentHandler(RuleHandler, ABC):
             targets=self.get_targets(data),
             primary_parts=primary_parts,
             secondary_parts=secondary_parts,
+            links=self.get_links(data),
             priority=self._get_priority(data),
             tags=self.get_tags(data),
             alias=self.get_alias(data),

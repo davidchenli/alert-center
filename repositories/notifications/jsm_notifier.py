@@ -29,6 +29,9 @@ class JsmNotifier(Notifier):
             description = format_notification_message(notification.primary_parts).strip()
 
             details = {}
+            if notification.links:
+                details.update({key: value for key, value in notification.links})
+
             for part in notification.secondary_parts:
                 if isinstance(part, tuple) and len(part) == 2:
                     key, value = part

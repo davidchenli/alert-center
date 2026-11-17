@@ -24,6 +24,9 @@ class CustomErrorLogHandler(RuleHandler, ABC):
         LogLevel.INFO: NotificationPriority.P4,
     }
 
+    def can_handle(self, data: LogData) -> bool:
+        return True
+
     def get_title(self, data: LogData) -> str:
         level = data.severity.value
         if not data.title:
@@ -88,9 +91,6 @@ class CustomErrorLogHandler(RuleHandler, ABC):
         return parts
 
     def build_notifications(self, data: LogData) -> list[Notification]:
-        if not self.can_handle(data):
-            return []
-
         targets = self.get_targets(data)
         if not targets:
             return []

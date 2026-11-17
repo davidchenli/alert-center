@@ -81,6 +81,7 @@ class Notification:
     targets: list[NotificationTarget]
     primary_parts: list[tuple[str, Any] | str] = field(default_factory=list)
     secondary_parts: list[tuple[str, Any] | str] = field(default_factory=list)
+    links: list[tuple[str, str]] | None = None
     priority: NotificationPriority = NotificationPriority.P3
     tags: list[str] = field(default_factory=list)
     alias: str | None = None

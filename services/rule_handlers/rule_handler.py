@@ -6,7 +6,7 @@ from domain.models import BaseData, Notification
 class RuleHandler(ABC):
 
     def can_handle(self, data: BaseData) -> bool:
-        return True
+        return False
 
     def pre_check(self, data: BaseData) -> bool:
         return True
