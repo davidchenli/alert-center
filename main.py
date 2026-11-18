@@ -106,6 +106,7 @@ def create_app() -> FastAPI:
             product=target["product"],
             monitor_project_id=target["monitor_project_id"],
             monitor_chat_target=target["monitor_chat_target"],
+            monitor_target_list=target["monitor_target_list"],
         )
         job_id = f"cert_monitor_{target['product']}"
         scheduler.add_job(

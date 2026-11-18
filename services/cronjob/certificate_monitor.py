@@ -27,13 +27,16 @@ class CertificateMonitor:
             product: str,
             monitor_project_id: str,
             monitor_chat_target: str,
+            monitor_target_list: List,
     ) -> None:
         self._product = product
         self._project_id = monitor_project_id
         self._chat_target = monitor_chat_target
+        self._target_list = monitor_target_list
         self._topic_id = settings.topic_id
         self._publisher = publisher
         self._sm_client = secretmanager.SecretManagerServiceClient()
+
 
     @staticmethod
     def _decode_cert_payload(raw_bytes: bytes) -> bytes:
@@ -41,19 +44,10 @@ class CertificateMonitor:
 
     def scan_secret_manager_certs(self, warn_days: int | None = None) -> List[Dict[str, Any]]:
         threshold = warn_days if warn_days is not None else self._CHECK_DAYS
-
-        target_secrets = [
-            "kafka-sys-user-cert",
-            f"data-platform-read-{self._product}-cert",
-            f"data-platform-{self._product}-cert",
-            f"data-report-user-{self._product}-cert",
-            f"{self._product}-kafka-ca-cert",
-        ]
-
         now = datetime.now(timezone.utc)
         alerts: List[Dict[str, Any]] = []
 
-        for secret_name in target_secrets:
+        for secret_name in self._target_list:
             version_path = f"projects/{self._project_id}/secrets/{secret_name}/versions/latest"
             try:
                 response = self._sm_client.access_secret_version(
