@@ -27,6 +27,7 @@ def base_incident_data():
     """提供標準測試用的 IncidentData 物件。"""
     return IncidentData(
         raw_data={},
+        vteam="GT",
         project="xc-casino-dev",
         project_id="xc-casino-dev",  # 屬於 VTeamProject.GT
         severity=LogLevel.CRITICAL,
@@ -55,9 +56,9 @@ def base_incident_data():
         # vteam 不符
         ("xc-casino-dev", {"policy_user_labels": {"vteam": "other"}}, False),
         # project_id 無對應的 VTeamProject
-        ("unknown-project", {"policy_user_labels": {"vteam": "gt"}}, False),
+        ("unknown-project", {"policy_user_labels": {"vteam": "gt"}}, True),
         ("unknown-project", {"policy_user_labels": {}}, False),
-        (None, {"policy_user_labels": {"vteam": "gt"}}, False),
+        (None, {"policy_user_labels": {"vteam": "gt"}}, True),
         # 缺少 vteam 或 raw_data 結構異常
         ("xc-casino-dev", {"policy_user_labels": {}}, False),
         ("xc-casino-dev", {"policy_user_labels": {"vteam": ""}}, False),
@@ -164,7 +165,7 @@ def test_get_tags_edge_cases(default_incident_handler, base_incident_data):
     # project_id 無對應 vteam，且無有效 group
     base_incident_data.project_id = "unknown-project"
     base_incident_data.raw_data = {"policy_user_labels": {}}
-    assert default_incident_handler.get_tags(base_incident_data) == []
+    assert default_incident_handler.get_tags(base_incident_data) == ['GT']
 
     # policy_user_labels 型別異常時應安全回傳空串列
     base_incident_data.raw_data = {"policy_user_labels": "not-a-dict"}

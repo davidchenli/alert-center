@@ -43,17 +43,13 @@ class CustomErrorLogHandler(RuleHandler, ABC):
     def get_tags(self, data: LogData) -> list[str]:
         tags = data.payload.tags
         responders = data.payload.responders
-        project_id = data.project_id
 
         valid_department_values = {item.value for item in Department}
         for value in responders:
             if value in valid_department_values and hasattr(ResponderTag, Department(value).name):
                 tags.append(ResponderTag[Department(value).name].value)
 
-        for item in VTeamProject:
-            if project_id in item.value:
-                tags.append(VTeamTag[item.name].value)
-                break
+        tags.append(VTeamTag[data.vteam].value)
         return tags
 
     def get_priority(self, data: LogData) -> NotificationPriority:

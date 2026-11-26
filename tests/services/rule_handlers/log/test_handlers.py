@@ -42,6 +42,7 @@ def custom_log_data(sample_custom_payload):
     now = datetime.now()
     return LogData(
         raw_data={"jsonPayload": {"message": "raw log payload"}},
+        vteam="GT",
         project="xc-casino-dev",
         project_id="xc-casino-dev",
         severity=LogLevel.ERROR,

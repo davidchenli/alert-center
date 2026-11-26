@@ -36,7 +36,7 @@ class TestGoogleChatNotifier(unittest.TestCase):
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
 
-        self.assertEqual(card["header"]["title"], "Test Title")
+        self.assertEqual(card["header"]["title"], "🔴 Test Title")
         self.assertIn("Priority", card["sections"][0]["widgets"][0]["decoratedText"]["text"])
         self.assertIn("Critical", card["sections"][0]["widgets"][0]["decoratedText"]["text"])
         self.assertEqual(len(card["sections"][1]["widgets"]), 4)
@@ -45,7 +45,7 @@ class TestGoogleChatNotifier(unittest.TestCase):
         notification = Notification(title="Minimal Title", targets=[], priority=NotificationPriority.P4)
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
-        self.assertEqual(card["header"]["title"], "Minimal Title")
+        self.assertEqual(card["header"]["title"], "🟢 Minimal Title")
         # P4 has no icon, so only 1 widget for text
         self.assertEqual(len(card["sections"][0]["widgets"]), 1)
         self.assertNotIn("startIcon", card["sections"][0]["widgets"][0]["decoratedText"])

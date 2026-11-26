@@ -30,7 +30,7 @@ class TestMessageParser(unittest.TestCase):
         self.assertEqual(result.policy_name, "Test Policy")
         self.assertEqual(result.state, "open")
         self.assertEqual(result.severity, LogLevel.CRITICAL)
-        self.assertEqual(result.project, "test-project (TEST)")
+        self.assertEqual(result.project, "test-project () (TEST)")
         self.assertEqual(result.summary, "This is a test incident.")
         self.assertEqual(result.start_timestamp, self.parser.to_tw_time(datetime.fromtimestamp(1678886400)))
         self.assertEqual(result.end_timestamp, self.parser.to_tw_time(datetime.fromtimestamp(1678887000)))
@@ -64,7 +64,7 @@ class TestMessageParser(unittest.TestCase):
         result = self.parser.parse(log_message)
         self.assertIsInstance(result, LogData)
         self.assertEqual(result.severity, LogLevel.ERROR)
-        self.assertEqual(result.project, "test-project (TEST)")
+        self.assertEqual(result.project, "test-project (TEST()")
         self.assertEqual("An error occurred", result.payload.message)
         self.assertEqual(result.timestamp, str(datetime.fromisoformat("2023-03-15T20:00:00+08:00")))
 

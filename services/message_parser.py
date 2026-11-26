@@ -3,13 +3,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from domain.enums import LogLevel, WebHook
+from domain.enums import LogLevel, WebHook, VTeamProject
 from domain.models import BaseData, CustomPayload, IncidentData, LogData
 
 
 class MessageParser:
     def __init__(self, env: str):
-        self.project_info = f"{env.upper()}"
+        self.env_info = f"{env.upper()}"
 
     def parse(self, message_data: dict[str, Any]) -> BaseData:
         if "incident" in message_data:
@@ -32,7 +32,16 @@ class MessageParser:
         custom_payload = self._try_parse_custom_payload(payload)
 
         project_id = message_data.get("project_id", "")
-        project = f"{project_id} ({self.project_info})"
+        project_info = ""
+        vteam_name = None
+        for team in VTeamProject:
+            for k, v in team.value.items():
+                if v == project_id:
+                    project_info = k
+                    vteam_name = team.name
+                    break
+
+        project = f"{project_id} ({self.env_info}({project_info})"
 
         timestamp = self.to_tw_time(
             datetime.fromisoformat(message_data.get("timestamp", datetime.now(timezone.utc).isoformat())))
@@ -44,6 +53,7 @@ class MessageParser:
 
         return LogData(
             raw_data=message_data,
+            vteam=vteam_name,
             service=message_data.get("service"),
             severity=severity,
             project=project,
@@ -76,7 +86,15 @@ class MessageParser:
             severity = LogLevel.INFO
 
         project_id = incident.get('resource', {}).get("labels", {}).get("project_id")
-        project = f"{project_id} ({self.project_info})"
+        project_info = ""
+        vteam_name = None
+        for team in VTeamProject:
+            for k, v in team.value.items():
+                if v == project_id:
+                    project_info = k
+                    vteam_name = team.name
+                    break
+        project = f"{project_id} ({project_info}) ({self.env_info})"
 
         start_timestamp = self.to_tw_time(datetime.fromtimestamp(incident["started_at"])) if incident.get(
             "started_at") else None
@@ -85,6 +103,7 @@ class MessageParser:
 
         return IncidentData(
             raw_data=incident,
+            vteam=vteam_name,
             policy_name=incident.get("policy_name"),
             state=incident.get("state"),
             severity=severity,

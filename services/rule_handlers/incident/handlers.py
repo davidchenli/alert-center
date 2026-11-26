@@ -53,14 +53,6 @@ class DefaultIncidentHandler(RuleHandler, ABC):
             return NotificationPriority.P4
         return self._PRIORITY_MAPPING.get(data.severity, NotificationPriority.P3)
 
-    def _get_actual_vteam(self, project_id: str | None) -> str | None:
-        if not project_id:
-            return None
-        return next(
-            (VTeamTag[item.name].value for item in VTeamProject if project_id in item.value),
-            None
-        )
-
     def can_handle(self, data: IncidentData) -> bool:
         if not data.raw_data:
             return False
@@ -71,7 +63,7 @@ class DefaultIncidentHandler(RuleHandler, ABC):
         vteam_value = user_labels.get("vteam")
         if not vteam_value:
             return False
-        actual_vteam = self._get_actual_vteam(data.project_id)
+        actual_vteam = VTeamTag[data.vteam].value
         logger.warning(
             "DEBUG_CAN_HANDLE",
             vteam_from_label=vteam_value.upper(),
@@ -108,7 +100,7 @@ class DefaultIncidentHandler(RuleHandler, ABC):
         user_label_map = [item.value for item in Department]
         tags = [ResponderTag[Department(value).name].value for key, value in user_labels.items() if
                 "group" in key and value in user_label_map]
-        vteam_value = self._get_actual_vteam(data.project_id)
+        vteam_value = VTeamTag[data.vteam].value
         if vteam_value:
             tags.append(vteam_value)
         return tags

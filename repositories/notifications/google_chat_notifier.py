@@ -12,6 +12,7 @@ logger = structlog.get_logger()
 
 
 class GoogleChatNotifier(Notifier):
+
     def __init__(self, settings: Settings):
         self._webhook_url = settings.google_chat_webhook_url
 
@@ -26,6 +27,13 @@ class GoogleChatNotifier(Notifier):
                 "text": "P3 - Warning"
             },
             NotificationPriority.P4: {"text": "P4 - Info"}
+        }
+
+        self._priority_emoji = {
+            NotificationPriority.P1: "🔴",
+            NotificationPriority.P2: "🟠",
+            NotificationPriority.P3: "🟡",
+            NotificationPriority.P4: "🟢",
         }
 
         logger.info("Google Chat adapter initialized")
@@ -45,7 +53,9 @@ class GoogleChatNotifier(Notifier):
             buttons = [{"text": f"Open {key}", "onClick": {"openLink": {"url": value}}} for key, value in
                        notification.links]
         used_key = set()
-        header = {"title": notification.title}
+        emoji = self._priority_emoji.get(notification.priority)
+
+        header = {"title": f'''{emoji} {notification.title}'''}
         priority_info = self._priority_map.get(notification.priority)
         if priority_info:
             priority_widget = {

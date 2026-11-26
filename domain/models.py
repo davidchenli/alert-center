@@ -42,6 +42,7 @@ class LogData(BaseData):
     service: str
     payload: CustomPayload
     timestamp: str
+    vteam: str | None = None
     title: str | None = None
     webhook: WebHook | None = None
 
@@ -65,6 +66,7 @@ class IncidentData(BaseData):
     subject: str | None
     documentation: str | None
     observed_value: str | None
+    vteam: str | None = None
 
     @property
     def type(self) -> DataType:
