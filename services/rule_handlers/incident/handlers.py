@@ -4,8 +4,7 @@ from typing import Any
 import structlog
 
 from ..rule_handler import RuleHandler
-from domain.enums import Department, LogLevel, NotificationPriority, NotificationTarget, ResponderTag, VTeamTag, \
-    VTeamProject, WebHook
+from domain.enums import Department, LogLevel, NotificationPriority, NotificationTarget, ResponderTag, VTeamTag,  WebHook
 from domain.models import IncidentData, Notification
 
 logger = structlog.get_logger()
@@ -53,6 +52,26 @@ class DefaultIncidentHandler(RuleHandler, ABC):
             return NotificationPriority.P4
         return self._PRIORITY_MAPPING.get(data.severity, NotificationPriority.P3)
 
+    def _normalize_vteam(self, raw: str | None) -> str:
+        if not raw:
+            return ""
+        return raw.strip().upper().replace("_", "-")
+
+    def _resolve_vteam_value(self, raw_vteam: str | None) -> str | None:
+        if not raw_vteam:
+            return None
+        normalized = self._normalize_vteam(raw_vteam)
+
+        for member in VTeamTag:
+            if self._normalize_vteam(member.value) == normalized:
+                return member.value
+
+        name_key = raw_vteam.strip().upper().replace("-", "_")
+        if name_key in VTeamTag.__members__:
+            return VTeamTag[name_key].value
+
+        return None
+
     def can_handle(self, data: IncidentData) -> bool:
         if not data.raw_data:
             return False
@@ -63,15 +82,29 @@ class DefaultIncidentHandler(RuleHandler, ABC):
         vteam_value = user_labels.get("vteam")
         if not vteam_value:
             return False
-        actual_vteam = VTeamTag[data.vteam].value
+
+        actual_vteam = self._resolve_vteam_value(getattr(data, "vteam", None))
+        if not actual_vteam:
+            logger.warning(
+                "DEBUG_CAN_HANDLE_INVALID_DATA_VTEAM",
+                data_vteam=getattr(data, "vteam", None),
+                vteam_from_label=vteam_value,
+                project_id=getattr(data, "project_id", None),
+            )
+            return False
+
+        normalized_label_vteam = self._normalize_vteam(vteam_value)
+        normalized_actual_vteam = self._normalize_vteam(actual_vteam)
+        matched = normalized_label_vteam == normalized_actual_vteam
+
         logger.warning(
             "DEBUG_CAN_HANDLE",
-            vteam_from_label=vteam_value.upper(),
+            vteam_from_label=normalized_label_vteam,
             actual_vteam=actual_vteam,
-            project_id=data.project_id,
-            result=(vteam_value.upper() == actual_vteam),
+            project_id=getattr(data, "project_id", None),
+            result=matched,
         )
-        return vteam_value.upper() == actual_vteam
+        return matched
 
     def get_targets(self, data: IncidentData) -> list[NotificationTarget]:
         user_labels = data.raw_data.get("policy_user_labels") or {}
@@ -93,14 +126,18 @@ class DefaultIncidentHandler(RuleHandler, ABC):
         return None
 
     def get_tags(self, data: IncidentData) -> list[str]:
-        user_labels = data.raw_data.get("policy_user_labels") or {}
+        raw_data = data.raw_data if isinstance(data.raw_data, dict) else {}
+        user_labels = raw_data.get("policy_user_labels") or {}
         if not isinstance(user_labels, dict):
             return []
 
         user_label_map = [item.value for item in Department]
-        tags = [ResponderTag[Department(value).name].value for key, value in user_labels.items() if
-                "group" in key and value in user_label_map]
-        vteam_value = VTeamTag[data.vteam].value
+        tags = [
+            ResponderTag[Department(value).name].value
+            for key, value in user_labels.items()
+            if "group" in key and value in user_label_map
+        ]
+        vteam_value = self._resolve_vteam_value(getattr(data, "vteam", None))
         if vteam_value:
             tags.append(vteam_value)
         return tags
