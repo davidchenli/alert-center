@@ -1,0 +1,27 @@
+ksa:
+namespace:
+service_pool:
+
+ENV: "prod"
+PROJECT_ID: "gcp-20261001-003"
+serverName: alert-center
+command: "python main.py"
+replicas: 1
+
+requestCPU: "50m"
+requestMemory: "256Mi"
+limitCPU: "400m"
+limitMemory: "512Mi"
+
+jobEnv:
+  ENV: "prod"
+  PROJECT_ID: "gcp-20261001-003"
+  TOPIC_ID: "prod-alert-msg"
+  SUBSCRIPTION_ID: "prod-alert-msg-sub"
+  GOOGLE_CHAT_WEBHOOK_URL: "SRE_PROD"
+  TELEGRAM_BOT_TOKEN: "9269499208:AAEtXiZJEqNyztxv2sH6hem0ksC0MrpfyZU"
+  TELEGRAM_CHAT_ID: "-5255370145"
+  JSM_API_KEY: "a82c6875-e6cf-4445-9f34-57aade5663ab"
+
+service:
+  enabled: false
