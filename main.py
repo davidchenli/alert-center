@@ -22,6 +22,7 @@ from services.message_parser import MessageParser
 from services.process import ProcessMessage
 from services.rule_handlers.incident.registry import IncidentRegistry
 from services.rule_handlers.log.registry import LogRegistry
+from services.rule_handlers.api.registry import APIRegistry
 
 logger = structlog.get_logger()
 
@@ -59,12 +60,14 @@ def create_app() -> FastAPI:
     message_parser = MessageParser(settings.env)
 
     incident_registry = IncidentRegistry()
+    api_registry = APIRegistry()
     log_registry = LogRegistry()
 
     use_case = ProcessMessage(
         message_source=pubsub_adapter,
         parser=message_parser,
         settings=settings,
+        api_handlers=api_registry.get_handlers(),
         log_handlers=log_registry.get_handlers(),
         incident_handlers=incident_registry.get_handlers(),
         notifier=composite_notifier,

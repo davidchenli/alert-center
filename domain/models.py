@@ -38,17 +38,17 @@ class CustomPayload(BaseModel):
 
 
 @dataclass
-class LogData(BaseData):
+class ApiData(BaseData):
     service: str
     payload: CustomPayload
     timestamp: str
-    vteam: str | None = None
+    vteam: str
     title: str | None = None
     webhook: WebHook | None = None
 
     @property
     def type(self) -> DataType:
-        return DataType.Log
+        return DataType.Api
 
     @property
     def rule_name(self) -> str | None:
@@ -59,6 +59,7 @@ class LogData(BaseData):
 class IncidentData(BaseData):
     policy_name: str
     state: str
+    vteam: str
     summary: str | None
     start_timestamp: datetime | None
     end_timestamp: datetime | None
@@ -66,7 +67,7 @@ class IncidentData(BaseData):
     subject: str | None
     documentation: str | None
     observed_value: str | None
-    vteam: str | None = None
+
 
     @property
     def type(self) -> DataType:
@@ -76,6 +77,21 @@ class IncidentData(BaseData):
     def rule_name(self) -> str | None:
         return self.policy_name
 
+@dataclass
+class LogData(BaseData):
+    log_name: str
+    message: str
+    timestamp: datetime
+    insert_id: str
+    vteam: str
+
+    @property
+    def type(self) -> DataType:
+        return DataType.Log
+
+    @property
+    def rule_name(self) -> str | None:
+        return self.log_name
 
 @dataclass
 class Notification:

@@ -10,7 +10,9 @@ class TestGoogleChatNotifier(unittest.TestCase):
     def setUp(self):
         # Mock settings object
         self.settings = Mock()
-        self.settings.google_chat_webhook_url = "http://fake.webhook.url"
+        self.webhook_url = "http://fake.webhook.url"
+        self.settings.google_chat_webhook_url = "SRE_TEST"
+        self.settings.google_chat_webhooks = {self.webhook_url: "default"}
         self.settings.google_chat_icon_critical = "http://fake.icon/critical"
         self.settings.google_chat_icon_error = "http://fake.icon/error"
         self.settings.google_chat_icon_warning = "http://fake.icon/warning"
@@ -26,12 +28,12 @@ class TestGoogleChatNotifier(unittest.TestCase):
             priority=NotificationPriority.P1,
             primary_parts=[
                 ("State", "open"),
-                ("Documentation", "http://docs.url"), # Added for testing
+                ("Documentation", "http://docs.url"),
                 ("Key1", "Value1"),
-                ("Message", "<pre>code</pre>")
+                ("Message", "<pre>code</pre>"),
             ],
             secondary_parts=[("Key2", "Value2")],
-            tags=["tag1", "tag2"]
+            tags=["tag1", "tag2"],
         )
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
@@ -46,7 +48,6 @@ class TestGoogleChatNotifier(unittest.TestCase):
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
         self.assertEqual(card["header"]["title"], "🟢 Minimal Title")
-        # P4 has no icon, so only 1 widget for text
         self.assertEqual(len(card["sections"][0]["widgets"]), 1)
         self.assertNotIn("startIcon", card["sections"][0]["widgets"][0]["decoratedText"])
 
@@ -58,9 +59,9 @@ class TestGoogleChatNotifier(unittest.TestCase):
             primary_parts=[
                 ("State", "close"),
                 ("KeyWithNone", None),
-                "Just a string part"
+                "Just a string part",
             ],
-            secondary_parts=[]
+            secondary_parts=[],
         )
         payload = self.adapter._build_card_payload(notification)
         card = payload["cardsV2"][0]["card"]
@@ -68,7 +69,7 @@ class TestGoogleChatNotifier(unittest.TestCase):
         self.assertEqual(len(primary_widgets), 2)
         self.assertEqual(len(card["sections"]), 2)
 
-    @patch('requests.post')
+    @patch("requests.post")
     def test_send_success(self, mock_post):
         mock_post.return_value.status_code = 200
         notification = Notification(title="Test", targets=[])
@@ -76,7 +77,7 @@ class TestGoogleChatNotifier(unittest.TestCase):
         self.assertTrue(result)
         mock_post.assert_called_once()
 
-    @patch('requests.post')
+    @patch("requests.post")
     def test_send_failure(self, mock_post):
         mock_post.return_value.status_code = 400
         mock_post.return_value.text = "Bad Request"
@@ -84,10 +85,8 @@ class TestGoogleChatNotifier(unittest.TestCase):
         result = self.adapter.send(notification)
         self.assertFalse(result)
 
-    @patch('requests.post', side_effect=Exception("Network Error"))
+    @patch("requests.post", side_effect=Exception("Network Error"))
     def test_send_exception(self, mock_post):
         notification = Notification(title="Test", targets=[])
         result = self.adapter.send(notification)
         self.assertFalse(result)
-
-

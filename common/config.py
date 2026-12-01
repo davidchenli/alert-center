@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
     jsm_api_key: str | None = None
-    google_chat_webhook_url: str | None = WebHookURL.SRE_TEST.value
+    google_chat_webhook_url: str | None = WebHookURL.SRE_TEST.name
 
     # PubSub
     pubsub_max_messages: int = Field(1, ge=1)

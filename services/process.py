@@ -23,6 +23,7 @@ class ProcessMessage:
                  settings: Settings,
                  log_handlers: list[RuleHandler],
                  incident_handlers: list[RuleHandler],
+                 api_handlers: list[RuleHandler],
                  notifier: Notifier
                  ):
         self._message_source = message_source
@@ -31,6 +32,7 @@ class ProcessMessage:
         self._handlers_map = {
             DataType.Log: log_handlers,
             DataType.Incident: incident_handlers,
+            DataType.Api: api_handlers,
         }
         self._notifier = notifier
 

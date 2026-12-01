@@ -14,7 +14,7 @@ logger = structlog.get_logger()
 class GoogleChatNotifier(Notifier):
 
     def __init__(self, settings: Settings):
-        self._webhook_url = settings.google_chat_webhook_url
+        self._webhook_url = WebHookURL[settings.google_chat_webhook_url].value
 
         self._priority_map = {
             NotificationPriority.P1: {

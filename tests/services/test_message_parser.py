@@ -1,8 +1,8 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 
 from domain.enums import LogLevel
-from domain.models import CustomPayload, IncidentData, LogData
+from domain.models import ApiData, CustomPayload, IncidentData, LogData
 from services.message_parser import MessageParser
 
 
@@ -30,10 +30,16 @@ class TestMessageParser(unittest.TestCase):
         self.assertEqual(result.policy_name, "Test Policy")
         self.assertEqual(result.state, "open")
         self.assertEqual(result.severity, LogLevel.CRITICAL)
-        self.assertEqual(result.project, "test-project () (TEST)")
+        self.assertEqual(result.project, "test-project (TEST/)")
         self.assertEqual(result.summary, "This is a test incident.")
-        self.assertEqual(result.start_timestamp, self.parser.to_tw_time(datetime.fromtimestamp(1678886400)))
-        self.assertEqual(result.end_timestamp, self.parser.to_tw_time(datetime.fromtimestamp(1678887000)))
+        self.assertEqual(
+            result.start_timestamp,
+            self.parser.to_tw_time(datetime.fromtimestamp(1678886400, tz=timezone.utc)),
+        )
+        self.assertEqual(
+            result.end_timestamp,
+            self.parser.to_tw_time(datetime.fromtimestamp(1678887000, tz=timezone.utc)),
+        )
         self.assertEqual(result.url, "http://incident.url")
         self.assertEqual(result.documentation, "Test documentation")
 
@@ -57,16 +63,15 @@ class TestMessageParser(unittest.TestCase):
     def test_parse_log_with_json_payload(self):
         log_message = {
             "severity": "ERROR",
-            "payload": {"message": "An error occurred"},
+            "textPayload": "An error occurred",
             "project_id": "test-project",
             "timestamp": "2023-03-15T12:00:00Z",
         }
         result = self.parser.parse(log_message)
         self.assertIsInstance(result, LogData)
         self.assertEqual(result.severity, LogLevel.ERROR)
-        self.assertEqual(result.project, "test-project (TEST()")
-        self.assertEqual("An error occurred", result.payload.message)
-        self.assertEqual(result.timestamp, str(datetime.fromisoformat("2023-03-15T20:00:00+08:00")))
+        self.assertEqual(result.project, "test-project (TEST/)")
+        self.assertEqual("An error occurred", result.message)
 
     def test_parse_log_invalid_severity(self):
         log_message = {
@@ -83,10 +88,11 @@ class TestMessageParser(unittest.TestCase):
             "severity": "WARNING",
             "resource": {"type": "t", "labels": {"project_id": "p"}},
             "timestamp": "2023-03-15T12:00:00Z",
-            "payload": {"message": "log with weird severity"},
+            "textPayload": "log without payload",
         }
         result = self.parser.parse(log_message)
-        self.assertEqual(result.payload.message, "log with weird severity")
+        self.assertIsInstance(result, LogData)
+        self.assertFalse(hasattr(result, "payload"))
 
     def test_parse_log_with_valid_custom_payload_in_json(self):
         custom_payload_dict = {
@@ -100,7 +106,7 @@ class TestMessageParser(unittest.TestCase):
             "timestamp": "2023-03-15T12:00:00Z",
         }
         result = self.parser.parse(log_message)
-        self.assertIsInstance(result, LogData)
+        self.assertIsInstance(result, ApiData)
         self.assertEqual(result.service, "test-service")
         self.assertIsNotNone(result.payload)
         self.assertIsInstance(result.payload, CustomPayload)
@@ -117,7 +123,8 @@ class TestMessageParser(unittest.TestCase):
             "timestamp": "2023-03-15T12:00:00Z",
         }
         result = self.parser.parse(log_message)
-        self.assertIsInstance(result, LogData)
+        self.assertIsInstance(result, ApiData)
+        self.assertEqual(result.project, " (TEST/)")
         self.assertIsNotNone(result.payload)
         self.assertEqual(result.payload.message, "This is a custom error message.")
 
@@ -134,6 +141,6 @@ class TestMessageParser(unittest.TestCase):
             "timestamp": "2023-03-15T12:00:00Z",
         }
         result = self.parser.parse(log_message)
-        self.assertIsInstance(result, LogData)
+        self.assertIsInstance(result, ApiData)
         self.assertIsNotNone(result.payload)
         self.assertEqual(result.service, "my-custom-service")

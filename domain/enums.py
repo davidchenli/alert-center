@@ -15,6 +15,7 @@ class Department(StrEnum):
 class DataType(StrEnum):
     Log = "log"
     Incident = "incident"
+    Api = "api"
 
 
 class LogLevel(StrEnum):

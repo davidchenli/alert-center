@@ -1,105 +1,151 @@
-from datetime import datetime, timezone, timedelta
+import json
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import ValidationError
 
-from domain.enums import LogLevel, WebHook, VTeamProject
-from domain.models import BaseData, CustomPayload, IncidentData, LogData
+from domain.enums import LogLevel, VTeamProject, WebHook
+from domain.models import ApiData, BaseData, CustomPayload, IncidentData, LogData
+
+TW_TIMEZONE = timezone(timedelta(hours=8))
 
 
 class MessageParser:
     def __init__(self, env: str):
-        self.env_info = f"{env.upper()}"
+        self.env_info = env.upper()
 
     def parse(self, message_data: dict[str, Any]) -> BaseData:
         if "incident" in message_data:
             return self._parse_incident(message_data)
-        else:
-            return self._parse_log(message_data)
+        if "service" in message_data:
+            return self._parse_api(message_data)
+        return self._parse_log(message_data)
 
     @staticmethod
     def to_tw_time(current_datetime: datetime) -> datetime:
-        return current_datetime.astimezone(timezone(timedelta(hours=8)))
+        if current_datetime.tzinfo is None:
+            current_datetime = current_datetime.replace(tzinfo=timezone.utc)
+        return current_datetime.astimezone(TW_TIMEZONE)
 
-    def _parse_log(self, message_data: dict[str, Any]) -> LogData:
-        severity_str = message_data.get("severity", "INFO").upper()
+    def _to_tw_from_iso(self, ts_value: Any) -> datetime:
+        if not ts_value:
+            return self.to_tw_time(datetime.now(timezone.utc))
+        if isinstance(ts_value, datetime):
+            return self.to_tw_time(ts_value)
+        return self.to_tw_time(datetime.fromisoformat(str(ts_value)))
+
+    def _to_tw_from_epoch(self, epoch_value: Any) -> datetime | None:
+        if epoch_value is None:
+            return None
+        return self.to_tw_time(datetime.fromtimestamp(float(epoch_value), tz=timezone.utc))
+
+    @staticmethod
+    def _parse_severity(raw_severity: Any) -> LogLevel:
+        if not raw_severity:
+            return LogLevel.INFO
+        severity_str = str(raw_severity).upper()
         try:
-            severity = LogLevel(severity_str)
+            return LogLevel(severity_str)
         except ValueError:
-            severity = LogLevel.INFO
+            return LogLevel.INFO
 
-        payload = message_data["payload"]
-        custom_payload = self._try_parse_custom_payload(payload)
+    @staticmethod
+    def _parse_webhook(raw_webhook: Any) -> WebHook | None:
+        if not raw_webhook:
+            return None
+        try:
+            return WebHook(raw_webhook)
+        except ValueError:
+            return None
 
-        project_id = message_data.get("project_id", "")
+    @staticmethod
+    def _extract_log_name(message_data: dict[str, Any], resource: dict[str, Any]) -> str | None:
+        log_name = message_data.get("logName")
+        if isinstance(log_name, str) and log_name:
+            return log_name
+        return resource.get("type")
+
+    def _resolve_project(self, project_id: str | None) -> tuple[str | None, str]:
         project_info = ""
-        vteam_name = None
-        for team in VTeamProject:
-            for k, v in team.value.items():
-                if v == project_id:
-                    project_info = k
-                    vteam_name = team.name
+        vteam_name: str | None = None
+
+        if project_id:
+            for team in VTeamProject:
+                for key, val in team.value.items():
+                    if val == project_id:
+                        project_info = key
+                        vteam_name = team.name
+                        break
+                if vteam_name is not None:
                     break
 
-        project = f"{project_id} ({self.env_info}({project_info})"
+        formatted_project = f"{project_id} ({self.env_info}/{project_info})"
+        return vteam_name, formatted_project
 
-        timestamp = self.to_tw_time(
-            datetime.fromisoformat(message_data.get("timestamp", datetime.now(timezone.utc).isoformat())))
+    def _try_parse_custom_payload(self, payload_data: Any) -> CustomPayload | None:
+        if not isinstance(payload_data, dict):
+            return None
+        try:
+            return CustomPayload.model_validate(payload_data)
+        except ValidationError:
+            return None
 
-        webhook = None
-        webhook_target = message_data.get("webhook")
-        if message_data.get("webhook"):
-            webhook = WebHook(webhook_target)
+    @staticmethod
+    def _extract_log_message(message_data: dict[str, Any]) -> str:
+        json_payload = message_data.get("jsonPayload")
+        text_payload = message_data.get("textPayload")
 
-        return LogData(
+        if isinstance(json_payload, dict):
+            message_str = json.dumps(json_payload, indent=2, ensure_ascii=False)
+            return f"<pre><code>{message_str}</code></pre>"
+        if json_payload is not None:
+            return str(json_payload)
+        if text_payload is not None:
+            return str(text_payload)
+        return ""
+
+    def _parse_api(self, message_data: dict[str, Any]) -> ApiData:
+        severity = self._parse_severity(message_data.get("severity"))
+        payload = message_data.get("payload")
+        custom_payload = self._try_parse_custom_payload(payload)
+
+        resource = message_data.get("resource") or {}
+        project_id = message_data.get("project_id") or resource.get("labels", {}).get("project_id") or ""
+        vteam_name, project = self._resolve_project(project_id)
+
+        timestamp = self._to_tw_from_iso(message_data.get("timestamp"))
+        webhook = self._parse_webhook(message_data.get("webhook"))
+
+        return ApiData(
             raw_data=message_data,
             vteam=vteam_name,
             service=message_data.get("service"),
             severity=severity,
             project=project,
             project_id=project_id,
-            resource=message_data.get("resource", {}),
-            labels=message_data.get("labels", {}),
+            resource=resource,
+            labels=message_data.get("labels") or {},
             timestamp=str(timestamp),
             webhook=webhook,
             title=message_data.get("title", ""),
             payload=custom_payload,
         )
 
-    def _try_parse_custom_payload(self, payload_data: Any) -> CustomPayload | None:
-        if not isinstance(payload_data, dict):
-            return None
-
-        try:
-            custom_payload = CustomPayload.model_validate(payload_data)
-            return custom_payload
-        except ValidationError:
-            return None
-
     def _parse_incident(self, message_data: dict[str, Any]) -> IncidentData:
         incident = message_data["incident"]
         summary = incident.get("summary", "")
-        severity_str = incident.get("severity", "INFO").upper()
-        try:
-            severity = LogLevel(severity_str)
-        except ValueError:
-            severity = LogLevel.INFO
+        severity = self._parse_severity(incident.get("severity"))
 
-        project_id = incident.get('resource', {}).get("labels", {}).get("project_id")
-        project_info = ""
-        vteam_name = None
-        for team in VTeamProject:
-            for k, v in team.value.items():
-                if v == project_id:
-                    project_info = k
-                    vteam_name = team.name
-                    break
-        project = f"{project_id} ({project_info}) ({self.env_info})"
+        resource = incident.get("resource") or {}
+        metric = incident.get("metric") or {}
+        metric_labels = metric.get("labels") or {}
+        documentation = incident.get("documentation") or {}
 
-        start_timestamp = self.to_tw_time(datetime.fromtimestamp(incident["started_at"])) if incident.get(
-            "started_at") else None
-        end_timestamp = self.to_tw_time(datetime.fromtimestamp(incident["ended_at"])) if incident.get(
-            "ended_at") else None
+        project_id = resource.get("labels", {}).get("project_id")
+        vteam_name, project = self._resolve_project(project_id)
+
+        start_timestamp = self._to_tw_from_epoch(incident.get("started_at"))
+        end_timestamp = self._to_tw_from_epoch(incident.get("ended_at"))
 
         return IncidentData(
             raw_data=incident,
@@ -110,12 +156,38 @@ class MessageParser:
             project=project,
             project_id=project_id,
             summary=summary,
-            resource=incident.get("resource", {}),
-            labels=incident.get("metric", {}).get("labels", {}),
+            resource=resource,
+            labels=metric_labels,
             start_timestamp=start_timestamp,
             end_timestamp=end_timestamp,
             url=incident.get("url"),
-            subject=incident.get("documentation", {}).get("subject"),
-            documentation=incident.get("documentation", {}).get("content"),
-            observed_value=incident.get("metric", {}).get("labels", {}).get("value")
+            subject=documentation.get("subject"),
+            documentation=documentation.get("content"),
+            observed_value=metric_labels.get("value"),
+        )
+
+    def _parse_log(self, message_data: dict[str, Any]) -> LogData:
+        severity = self._parse_severity(message_data.get("severity"))
+        message = self._extract_log_message(message_data)
+
+        resource = message_data.get("resource") or {}
+        resource_labels = resource.get("labels") or {}
+        project_id = resource_labels.get("project_id") or message_data.get("project_id")
+        vteam_name, project = self._resolve_project(project_id)
+
+        log_name = self._extract_log_name(message_data, resource)
+        timestamp = self._to_tw_from_iso(message_data.get("timestamp"))
+
+        return LogData(
+            raw_data=message_data,
+            log_name=log_name,
+            severity=severity,
+            vteam=vteam_name,
+            project=project,
+            project_id=project_id,
+            message=message,
+            resource=resource,
+            labels=resource_labels,
+            timestamp=timestamp,
+            insert_id=message_data.get("insertId"),
         )

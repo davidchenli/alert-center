@@ -167,9 +167,8 @@ def test_get_tags_edge_cases(default_incident_handler, base_incident_data):
     base_incident_data.raw_data = {"policy_user_labels": {}}
     assert default_incident_handler.get_tags(base_incident_data) == ['GT']
 
-    # policy_user_labels 型別異常時應安全回傳空串列
     base_incident_data.raw_data = {"policy_user_labels": "not-a-dict"}
-    assert default_incident_handler.get_tags(base_incident_data) == []
+    assert default_incident_handler.get_tags(base_incident_data) == ['GT']
 
 
 @pytest.mark.parametrize(

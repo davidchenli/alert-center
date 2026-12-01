@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from domain.enums import Environment, LogLevel
-from domain.models import CustomPayload, IncidentData, LogData, Notification, PubSubMessage
+from domain.models import ApiData, CustomPayload, IncidentData, Notification, PubSubMessage
 from services.process import ProcessMessage
 
 
@@ -20,28 +20,29 @@ class TestProcessMessage(unittest.TestCase):
 
         self.mock_incident_handler = Mock()
         self.mock_log_handler = Mock()
+        self.mock_api_handler = Mock()
         self.mock_notifier = Mock()
 
         self.process_message_use_case = ProcessMessage(
             message_source=self.mock_message_source,
             parser=self.mock_parser,
             settings=self.mock_settings,
-            incident_handlers=[self.mock_incident_handler],
             log_handlers=[self.mock_log_handler],
+            incident_handlers=[self.mock_incident_handler],
+            api_handlers=[self.mock_api_handler],
             notifier=self.mock_notifier,
         )
 
     def test_process_incident_message_successfully(self):
         pubsub_message = PubSubMessage(ack_id="1", data={"incident": {}}, publish_time=Mock())
         incident_data = IncidentData(
-            # BaseData 欄位
             raw_data={},
             project="p",
             project_id="pid",
+            vteam=None,
             severity=LogLevel.ERROR,
             resource={},
             labels={},
-            # IncidentData 欄位
             policy_name="test_policy",
             state="open",
             summary="s",
@@ -65,7 +66,6 @@ class TestProcessMessage(unittest.TestCase):
         self.mock_incident_handler.can_handle.assert_called_once_with(incident_data)
         self.mock_incident_handler.handle.assert_called_once_with(incident_data)
 
-        # 驗證實作注入的 Tags (env 上字串轉大寫)
         self.assertIn("env:TEST", notification.tags)
         self.assertIn("service:test-service", notification.tags)
 
@@ -73,15 +73,14 @@ class TestProcessMessage(unittest.TestCase):
 
     def test_process_log_message_successfully(self):
         pubsub_message = PubSubMessage(ack_id="1", data={"log": {}}, publish_time=Mock())
-        log_data = LogData(
-            # BaseData 欄位
+        log_data = ApiData(
             raw_data={},
             project="p",
             project_id="pid",
+            vteam=None,
             severity=LogLevel.INFO,
             resource={},
             labels={},
-            # LogData 欄位
             service="test_log_service",
             payload=CustomPayload(message="test message"),
             timestamp="2026-10-30T00:00:00Z",
@@ -89,15 +88,15 @@ class TestProcessMessage(unittest.TestCase):
         notification = Notification(title="Test Log Notification", targets=[])
 
         self.mock_parser.parse.return_value = log_data
-        self.mock_log_handler.can_handle.return_value = True
-        self.mock_log_handler.handle.return_value = [notification]
+        self.mock_api_handler.can_handle.return_value = True
+        self.mock_api_handler.handle.return_value = [notification]
         self.mock_notifier.send.return_value = True
 
         self.process_message_use_case._process_message(pubsub_message)
 
         self.mock_parser.parse.assert_called_once_with(pubsub_message.data)
-        self.mock_log_handler.can_handle.assert_called_once_with(log_data)
-        self.mock_log_handler.handle.assert_called_once_with(log_data)
+        self.mock_api_handler.can_handle.assert_called_once_with(log_data)
+        self.mock_api_handler.handle.assert_called_once_with(log_data)
         self.mock_notifier.send.assert_called_once_with(notification)
 
     def test_no_handler_found(self):
@@ -106,6 +105,7 @@ class TestProcessMessage(unittest.TestCase):
             raw_data={},
             project="p",
             project_id="pid",
+            vteam=None,
             severity=LogLevel.ERROR,
             resource={},
             labels={},
@@ -168,6 +168,7 @@ class TestProcessMessage(unittest.TestCase):
             raw_data={},
             project="p",
             project_id="pid",
+            vteam=None,
             severity=LogLevel.ERROR,
             resource={},
             labels={},
