@@ -77,13 +77,9 @@ def test_payload_and_resource_helpers(base_handler, sample_log_data):
     assert base_handler._proto_payload(sample_log_data)["methodName"] == "SetIamPolicy"
     assert base_handler._text_payload(sample_log_data) == "text msg"
     assert base_handler._resource_type(sample_log_data) == "k8s_container"
-    assert base_handler._log_name(sample_log_data) == "projects/my-project/logs/stdout"
 
     sample_log_data.raw_data.pop("textPayload")
     assert base_handler._text_payload(sample_log_data) == "default log message"
-
-    copied_labels = base_handler._labels(sample_log_data)
-    copied_labels["mutated"] = "yes"
     assert "mutated" not in sample_log_data.labels
 
 

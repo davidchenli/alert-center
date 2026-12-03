@@ -100,14 +100,6 @@ class BaseLogHandler(RuleHandler, ABC):
             return str(raw_res["type"])
         return ""
 
-    @staticmethod
-    def _labels(data: LogData) -> dict[str, Any]:
-        return dict(data.labels) if isinstance(data.labels, dict) else {}
-
-    @staticmethod
-    def _log_name(data: LogData) -> str:
-        return data.log_name or ""
-
     @classmethod
     def _severity_at_least(cls, data: LogData, min_level_name: str) -> bool:
         try:
@@ -125,8 +117,23 @@ class BaseLogHandler(RuleHandler, ABC):
             )
         return detail
 
+    @classmethod
+    def _extract_error_message(cls, data: LogData) -> str:
+        json_msg = cls._json_payload(data).get("message")
+        if json_msg is not None and str(json_msg).strip():
+            return str(json_msg).strip()
+
+        raw_text = cls._raw(data).get("textPayload")
+        if raw_text is not None and str(raw_text).strip():
+            return str(raw_text).strip()
+
+        if data.message and str(data.message).strip():
+            return str(data.message).strip()
+
+        return ""
+
     def _get_label(self, data: LogData, *keys: str, default: str = "unknown") -> str:
-        labels = self._labels(data)
+        labels = dict(data.labels) if isinstance(data.labels, dict) else {}
         json_payload = self._json_payload(data)
         for key in keys:
             val = labels.get(key)
@@ -178,7 +185,7 @@ class BaseLogHandler(RuleHandler, ABC):
         if resource_type := self._resource_type(data):
             parts.append(("Resource", resource_type))
 
-        labels = self._labels(data)
+        labels = dict(data.labels) if isinstance(data.labels, dict) else {}
         for key, value in labels.items():
             parts.append((key, value))
 
@@ -190,7 +197,7 @@ class BaseLogHandler(RuleHandler, ABC):
     def get_tags(self, data: LogData) -> list:
         tags: list = [ResponderTag[Department.SRE.name].value]
 
-        if data.vteam and data.vteam in VTeamTag.__members__:
+        if isinstance(data.vteam, str) and data.vteam in VTeamTag.__members__:
             vteam_tag = VTeamTag[data.vteam].value
             if vteam_tag not in tags:
                 tags.append(vteam_tag)
@@ -224,17 +231,17 @@ class BaseLogHandler(RuleHandler, ABC):
         if not targets:
             return []
 
-        notification = Notification(
-            title=self.get_title(data),
-            priority=self.get_priority(data),
-            targets=targets,
-            primary_parts=self.get_primary_parts(data),
-            secondary_parts=self.get_secondary_parts(data),
-            links=self._get_links(data),
-            tags=self.get_tags(data),
-            alias=self.get_alias(data),
-            metadata=data.raw_data,
-            webhook=self.get_webhook_url(data),
-        )
-
-        return [notification]
+        return [
+            Notification(
+                title=self.get_title(data),
+                priority=self.get_priority(data),
+                targets=targets,
+                primary_parts=self.get_primary_parts(data),
+                secondary_parts=self.get_secondary_parts(data),
+                links=self._get_links(data),
+                tags=self.get_tags(data),
+                alias=self.get_alias(data),
+                metadata=data.raw_data,
+                webhook=self.get_webhook_url(data),
+            )
+        ]

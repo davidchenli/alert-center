@@ -66,7 +66,10 @@ class GkeNodepoolUpgradeLogHandler(BaseLogHandler):
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        return self._json_payload(data).get("@type") == self._UPGRADE_EVENT_TYPE
+        if self._json_payload(data).get("@type") != self._UPGRADE_EVENT_TYPE:
+            return False
+        nodepool = self._get_label(data, "nodepool_name", default="")
+        return "etl" not in nodepool.lower()
 
     def get_title(self, data: LogData) -> str:
         level = data.severity.value if data.severity else LogLevel.INFO.value
@@ -98,9 +101,13 @@ class GceIgmActivityLogHandler(BaseLogHandler):
             return False
         proto = self._proto_payload(data)
         method = str(proto.get("methodName") or "")
+        igm = self._get_label(data, "instance_group_manager_name", "nodepool_group", default="")
+        res_name = str(proto.get("resourceName") or "")
+        if "etl" in igm.lower() or "etl" in res_name.lower():
+            return False
         return (
             self._resource_type(data) == "gce_instance_group_manager"
-            and "logs/cloudaudit.googleapis.com%2Factivity" in self._log_name(data)
+            and "logs/cloudaudit.googleapis.com%2Factivity" in (data.log_name or "")
             and method in self._TARGET_METHODS
         )
 
@@ -128,7 +135,7 @@ class GceHostErrorLogHandler(BaseLogHandler):
         if not isinstance(data, LogData):
             return False
         proto = self._proto_payload(data)
-        log_name = self._log_name(data)
+        log_name = data.log_name or ""
         has_system_event_log = (
             "cloudaudit.googleapis.com/system_event" in log_name
             or "cloudaudit.googleapis.com%2Fsystem_event" in log_name
@@ -177,8 +184,8 @@ class K8sJobWarningLogHandler(BaseLogHandler):
     def get_title(self, data: LogData) -> str:
         involved = self._involved_object(data)
         ns = str(involved.get("namespace") or self._get_label(data, "namespace", "namespace_name"))
-        job = str(involved.get("name") or self._get_label(data, "job_name"))
-        return f"數據中台 CronJob 失敗: {job} (Namespace: {ns})"
+        name = str(involved.get("name") or self._get_label(data, "job_name"))
+        return f"數據中台 CronJob 失敗: {name} (Namespace: {ns})"
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P3
@@ -186,25 +193,19 @@ class K8sJobWarningLogHandler(BaseLogHandler):
     @property
     def primary_extract_map(self) -> list:
         return [
-            (
-                "Namespace",
-                lambda d: str(
-                    self._involved_object(d).get("namespace")
-                    or self._get_label(d, "namespace", "namespace_name")
-                ),
-            ),
-            (
-                "Job",
-                lambda d: str(
-                    self._involved_object(d).get("name")
-                    or self._get_label(d, "job_name")
-                ),
-            ),
+            ("Namespace", lambda d: self._involved_object(d).get("namespace")),
+            ("Kind", lambda d: self._involved_object(d).get("kind")),
+            ("Job", lambda d: self._involved_object(d).get("name")),
+            ("Reason", lambda d: self._json_payload(d).get("reason")),
             (
                 "Information",
                 lambda d: "偵測到 CronJob 相關 Job 產生 WARNING 以上日誌，請至 Cloud Logging 檢查 Pod 錯誤日誌。",
             ),
         ]
+
+    def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
+        detail = self._truncate_detail(self._extract_error_message(data) or str(self._raw(data)))
+        return [*super().get_secondary_parts(data), ("錯誤日誌", f"<pre><code>{detail}</code></pre>")]
 
 
 class GceOomKillerLogHandler(BaseLogHandler):
@@ -239,7 +240,7 @@ class GceOomKillerLogHandler(BaseLogHandler):
 
     def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
         detail = self._truncate_detail(self._text_payload(data) or str(self._json_payload(data)))
-        return [("OOM 日誌詳情", f"<pre><code>{detail}</code></pre>")]
+        return [*super().get_secondary_parts(data), ("OOM 日誌詳情", f"<pre><code>{detail}</code></pre>")]
 
 
 class GkeKubeletErrorLogHandler(BaseLogHandler):
@@ -250,7 +251,7 @@ class GkeKubeletErrorLogHandler(BaseLogHandler):
             return False
         return (
             self._resource_type(data) == "k8s_node"
-            and "/kubelet" in self._log_name(data)
+            and "/kubelet" in (data.log_name or "")
             and self._severity_at_least(data, "ERROR")
         )
 
@@ -271,6 +272,10 @@ class GkeKubeletErrorLogHandler(BaseLogHandler):
                 lambda d: "Kubelet 持續產生 Error 等級日誌，請檢查節點狀態（`kubectl get nodes`）與是否發生 OOM 或 Disk Pressure。",
             ),
         ]
+
+    def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
+        detail = self._truncate_detail(self._extract_error_message(data))
+        return [*super().get_secondary_parts(data), ("Kubelet 錯誤日誌", f"<pre><code>{detail}</code></pre>")]
 
 
 class GkeKubeDnsErrorLogHandler(BaseLogHandler):
@@ -311,3 +316,7 @@ class GkeKubeDnsErrorLogHandler(BaseLogHandler):
                 ),
             ),
         ]
+
+    def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
+        detail = self._truncate_detail(self._extract_error_message(data))
+        return [*super().get_secondary_parts(data), ("DNS 錯誤日誌", f"<pre><code>{detail}</code></pre>")]
