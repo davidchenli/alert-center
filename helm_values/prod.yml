@@ -2,8 +2,9 @@ ksa:
 namespace:
 service_pool:
 
-ENV: "prod"
-PROJECT_ID: "gcp-20261001-003"
+env: "prod"
+projectId: "gcp-20261001-003"
+
 serverName: alert-center
 command: "python main.py"
 replicas: 1
@@ -14,8 +15,6 @@ limitCPU: "400m"
 limitMemory: "512Mi"
 
 jobEnv:
-  ENV: "prod"
-  PROJECT_ID: "gcp-20261001-003"
   TOPIC_ID: "prod-alert-msg"
   SUBSCRIPTION_ID: "prod-alert-msg-sub"
   GOOGLE_CHAT_WEBHOOK_URL: "SRE_PROD"
@@ -24,4 +23,8 @@ jobEnv:
   JSM_API_KEY: "a82c6875-e6cf-4445-9f34-57aade5663ab"
 
 service:
-  enabled: false
+  enabled: true
+  type: ClusterIP
+  portName: http
+  port: 80
+  targetPort: 8000

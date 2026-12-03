@@ -2,8 +2,9 @@ ksa:
 namespace:
 service_pool:
 
-ENV: "test"
-PROJECT_ID: "gcp-20261001-001"
+env: "test"
+projectId: "gcp-20261001-001"
+
 serverName: alert-center
 command: "python main.py"
 replicas: 1
@@ -14,8 +15,6 @@ limitCPU: "400m"
 limitMemory: "512Mi"
 
 jobEnv:
-  ENV: "test"
-  PROJECT_ID: "gcp-20261001-001"
   TOPIC_ID: "test-alert-msg"
   SUBSCRIPTION_ID: "test-alert-msg-sub"
   GOOGLE_CHAT_WEBHOOK_URL: "SRE_TEST"
@@ -23,6 +22,9 @@ jobEnv:
   TELEGRAM_CHAT_ID: "-5255370145"
   JSM_API_KEY: "a82c6875-e6cf-4445-9f34-57aade5663ab"
 
-
 service:
-  enabled: false
+  enabled: true
+  type: ClusterIP
+  portName: http
+  port: 80
+  targetPort: 8000
