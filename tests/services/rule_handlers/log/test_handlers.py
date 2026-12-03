@@ -4,7 +4,14 @@ from urllib.parse import quote
 
 import pytest
 
-from domain.enums import LogLevel, NotificationPriority, NotificationTarget, VTeamTag
+from domain.enums import (
+    Department,
+    LogLevel,
+    NotificationPriority,
+    NotificationTarget,
+    ResponderTag,
+    VTeamTag,
+)
 from domain.models import LogData, Notification
 from services.rule_handlers.log.default_handler import BaseLogHandler, get_value_from_path
 
@@ -13,13 +20,12 @@ class ConcreteLogHandler(BaseLogHandler):
     def can_handle(self, data: LogData) -> bool:
         return True
 
-    def get_payload_extract_map(self, data: LogData) -> dict[str, str] | None:
-        if data.raw_data and data.raw_data.get("_use_extract_map"):
-            return {
-                "Pod": "jsonPayload.pod_name",
-                "Missing": "jsonPayload.non_existent.field",
-            }
-        return None
+    @property
+    def primary_extract_map(self):
+        return [
+            ("Pod", lambda d: get_value_from_path(d.raw_data, "jsonPayload.pod_name")),
+            ("Missing", lambda d: get_value_from_path(d.raw_data, "jsonPayload.non_existent.field")),
+        ]
 
 
 @pytest.fixture
@@ -108,7 +114,6 @@ def test_get_label_priority_and_fallback(base_handler, sample_log_data):
 def test_base_defaults_and_title(base_handler, sample_log_data):
     assert base_handler.pre_check(sample_log_data) is True
     assert base_handler.can_handle(sample_log_data) is False
-    assert base_handler.get_payload_extract_map(sample_log_data) is None
     assert base_handler.get_targets(sample_log_data) == [NotificationTarget.GOOGLE_CHAT]
     assert base_handler.get_alias(sample_log_data) is None
     assert base_handler.get_title(sample_log_data) == "Log Alert: [ERROR] projects/my-project/logs/stdout"
@@ -136,10 +141,11 @@ def test_get_priority(base_handler, sample_log_data):
 
 
 def test_get_tags(base_handler, sample_log_data):
-    assert base_handler.get_tags(sample_log_data) == [VTeamTag.GT.value]
+    sre_tag = ResponderTag[Department.SRE.name].value
+    assert base_handler.get_tags(sample_log_data) == [sre_tag, VTeamTag.GT.value]
 
     sample_log_data.vteam = "UNKNOWN_VTEAM"
-    assert base_handler.get_tags(sample_log_data) == []
+    assert base_handler.get_tags(sample_log_data) == [sre_tag]
 
 
 def test_primary_and_secondary_parts_without_extract_map(base_handler, sample_log_data):
@@ -154,19 +160,13 @@ def test_primary_and_secondary_parts_without_extract_map(base_handler, sample_lo
         assert secondary["Rule Name"] == "gke-error-rule"
         assert secondary["Resource"] == "k8s_container"
         assert secondary["namespace"] == "default"
-        assert "Original Message" not in secondary
 
 
-def test_primary_and_secondary_parts_with_extract_map(concrete_handler, sample_log_data):
-    sample_log_data.raw_data["_use_extract_map"] = True
-
+def test_primary_parts_with_extract_map(concrete_handler, sample_log_data):
     primary = dict(concrete_handler.get_primary_parts(sample_log_data))
     assert primary["Pod"] == "web-pod-1"
     assert "Missing" not in primary
     assert "Message" not in primary
-
-    secondary = dict(concrete_handler.get_secondary_parts(sample_log_data))
-    assert secondary["Original Message"] == "default log message"
 
 
 def test_get_links(base_handler, sample_log_data):
@@ -185,12 +185,15 @@ def test_build_notifications(base_handler, concrete_handler, sample_log_data):
     assert base_handler.build_notifications(sample_log_data) == []
     assert concrete_handler.build_notifications("not-log-data") == []  # type: ignore[arg-type]
 
-    notifications = concrete_handler.build_notifications(sample_log_data)
+    sre_tag = ResponderTag[Department.SRE.name].value
+    with patch.object(concrete_handler, "get_webhook_url", return_value=None):
+        notifications = concrete_handler.build_notifications(sample_log_data)
+
     assert len(notifications) == 1
     notif = notifications[0]
     assert isinstance(notif, Notification)
     assert notif.priority == NotificationPriority.P2
     assert notif.targets == [NotificationTarget.GOOGLE_CHAT]
-    assert notif.tags == [VTeamTag.GT.value]
+    assert notif.tags == [sre_tag, VTeamTag.GT.value]
     assert notif.metadata == sample_log_data.raw_data
     assert len(notif.links) == 1

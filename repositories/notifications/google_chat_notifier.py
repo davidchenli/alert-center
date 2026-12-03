@@ -137,7 +137,6 @@ class GoogleChatNotifier(Notifier):
         try:
 
             send_url = self._webhook_url
-
             webhook = notification.webhook
             if webhook:
                 send_url = WebHookURL[webhook.name].value

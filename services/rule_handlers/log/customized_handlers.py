@@ -1,13 +1,14 @@
 import re
 from typing import Any
 
+from domain.enums import LogLevel, NotificationPriority
 from domain.models import LogData
-from domain.enums import NotificationPriority, NotificationTarget
-
 from .default_handler import BaseLogHandler
 
 
 class CustomErrorLogHandler(BaseLogHandler):
+    """Fallback 通用錯誤日誌處理器（建議置於 handler 清單最後）"""
+
     def can_handle(self, data: LogData) -> bool:
         return isinstance(data, LogData)
 
@@ -15,63 +16,71 @@ class CustomErrorLogHandler(BaseLogHandler):
 class KafkaSecretAuditLogHandler(BaseLogHandler):
     """1. K8s Kafka Secret 稽核變更告警"""
 
-    _KAFKA_METHOD_RE = re.compile(r".*(create|update|patch|delete|replace).*", re.IGNORECASE)
-    _KAFKA_SECRET_RE = re.compile(r".*kafka.*", re.IGNORECASE)
+    _KAFKA_METHOD_RE = re.compile(r"(create|update|patch|delete|replace)", re.IGNORECASE)
+    _KAFKA_SECRET_RE = re.compile(
+        r".*/namespaces/kafka/secrets/(kafka-.*|.*-(bbin|bbgp|midori|xc)-(dev|qa|staging|prod))$",
+        re.IGNORECASE,
+    )
 
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
         proto = self._proto_payload(data)
+        method_name = str(proto.get("methodName") or "")
+        resource_name = str(proto.get("resourceName") or "")
         return (
-                proto.get("serviceName") == "k8s.io"
-                and bool(self._KAFKA_METHOD_RE.match(str(proto.get("methodName") or "")))
-                and bool(self._KAFKA_SECRET_RE.match(str(proto.get("resourceName") or "")))
+            proto.get("serviceName") == "k8s.io"
+            and "secrets" in method_name.lower()
+            and bool(self._KAFKA_METHOD_RE.search(method_name))
+            and bool(self._KAFKA_SECRET_RE.search(resource_name))
         )
 
     def get_title(self, data: LogData) -> str:
-        proj = data.project_id or "unknown"
-        method = self._proto_payload(data).get("methodName", "unknown")
-        return f"[{proj}] 🔐 K8s Kafka Secret 異動: {method}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        return f"[{level.upper()}] K8s Kafka Secret 異動"
 
     def get_priority(self, data: LogData) -> NotificationPriority:
-        return NotificationPriority.P1
+        return NotificationPriority.P3
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        proto = self._proto_payload(data)
-        principal = (proto.get("authenticationInfo") or {}).get("principalEmail")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("觸發動作", proto.get("methodName")),
-            ("資源名稱", proto.get("resourceName")),
-            ("操作者", principal),
-            ("時間", data.timestamp),
+            ("Method", lambda d: self._proto_payload(d).get("methodName")),
+            ("Resource", lambda d: self._proto_payload(d).get("resourceName")),
+            (
+                "Trigger",
+                lambda d: (
+                    self._proto_payload(d).get("authenticationInfo").get("principalEmail")
+                    if isinstance(self._proto_payload(d).get("authenticationInfo"), dict)
+                    else None
+                ),
+            ),
         ]
 
 
 class GkeNodepoolUpgradeLogHandler(BaseLogHandler):
     """2. GKE Node Pool 更新告警"""
 
+    _UPGRADE_EVENT_TYPE = "type.googleapis.com/google.container.v1beta1.UpgradeEvent"
+
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        json_payload = self._json_payload(data)
-        return json_payload.get("@type") == "type.googleapis.com/google.container.v1beta1.UpgradeEvent"
+        return self._json_payload(data).get("@type") == self._UPGRADE_EVENT_TYPE
 
     def get_title(self, data: LogData) -> str:
-        proj = data.project_id or "unknown"
-        nodepool = self._get_label(data, "nodepool_name")
-        return f"[{proj}] ⚠️ GKE Node Pool 更新: {nodepool}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        nodepool = self._get_label(data, "nodepool_name", default="")
+        return f"[{level.upper()}] GKE Node Pool 更新 {nodepool}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
-        return NotificationPriority.P3
+        return NotificationPriority.P4
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        nodepool = self._get_label(data, "nodepool_name")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("Node Pool 名稱", nodepool),
-            ("說明", "系統偵測到 Node Pool 升級或維護事件，請確認是否為預期維護作業。"),
-            ("時間", data.timestamp),
+            ("NodePool", lambda d: self._get_label(d, "nodepool_name")),
+            ("Information", lambda d: "系統偵測到 Node Pool 升級或維護事件，請確認是否為預期維護作業。"),
         ]
 
 
@@ -90,28 +99,25 @@ class GceIgmActivityLogHandler(BaseLogHandler):
         proto = self._proto_payload(data)
         method = str(proto.get("methodName") or "")
         return (
-                self._resource_type(data) == "gce_instance_group_manager"
-                and "logs/cloudaudit.googleapis.com%2Factivity" in self._log_name(data)
-                and method in self._TARGET_METHODS
+            self._resource_type(data) == "gce_instance_group_manager"
+            and "logs/cloudaudit.googleapis.com%2Factivity" in self._log_name(data)
+            and method in self._TARGET_METHODS
         )
 
     def get_title(self, data: LogData) -> str:
-        proj = data.project_id or "unknown"
-        igm = self._get_label(data, "instance_group_manager_name", "nodepool_group")
-        return f"[{proj}] 📊 GKE Node 數量異動: {igm}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        igm = self._get_label(data, "instance_group_manager_name", "nodepool_group", default="")
+        return f"[{level.upper()}] GKE Node 數量異動 {igm}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P4
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        igm = self._get_label(data, "instance_group_manager_name", "nodepool_group")
-        action = str(self._proto_payload(data).get("methodName") or "unknown")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("Node Pool Group", igm),
-            ("觸發動作", action),
-            ("說明", "叢集內 Node 數量發生變化，請確認是否為預期擴縮容或調整。"),
-            ("時間", data.timestamp),
+            ("NodePool", lambda d: self._get_label(d, "instance_group_manager_name", "nodepool_group")),
+            ("Trigger", lambda d: str(self._proto_payload(d).get("methodName") or "unknown")),
+            ("Information", lambda d: "叢集內 Node 數量發生變化，請確認是否為預期擴縮容或調整。"),
         ]
 
 
@@ -122,71 +128,89 @@ class GceHostErrorLogHandler(BaseLogHandler):
         if not isinstance(data, LogData):
             return False
         proto = self._proto_payload(data)
+        log_name = self._log_name(data)
+        has_system_event_log = (
+            "cloudaudit.googleapis.com/system_event" in log_name
+            or "cloudaudit.googleapis.com%2Fsystem_event" in log_name
+        )
         return (
-                self._resource_type(data) == "gce_instance"
-                and "cloudaudit.googleapis.com/system_event" in self._log_name(data)
-                and proto.get("methodName") == "compute.instances.hostError"
+            self._resource_type(data) == "gce_instance"
+            and has_system_event_log
+            and proto.get("methodName") == "compute.instances.hostError"
         )
 
     def get_title(self, data: LogData) -> str:
-        proj = data.project_id or "unknown"
-        instance_id = self._get_label(data, "instance_id")
-        return f"[{proj}] ❌ GCE 主機異常 (hostError): {instance_id}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        instance_id = self._get_label(data, "instance_id", default="")
+        return f"[{level.upper()}] GCE 主機異常 (hostError) {instance_id}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P4
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        instance_id = self._get_label(data, "instance_id")
-        zone = self._get_label(data, "zone", "location")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("主機 ID", instance_id),
-            ("可用區", zone),
-            ("說明", "偵測到 GCE 實體主機異常事件（hostError），請確認主機狀態與工作負載移轉。"),
-            ("時間", data.timestamp),
+            ("Instance_ID", lambda d: self._get_label(d, "instance_id")),
+            ("Zone", lambda d: self._get_label(d, "zone", "location")),
+            ("Information", lambda d: "偵測到 GCE 實體主機異常事件（hostError），請確認主機狀態與工作負載移轉。"),
         ]
 
 
 class K8sJobWarningLogHandler(BaseLogHandler):
     """5. K8s Job / CronJob WARNING 以上告警"""
 
+    @classmethod
+    def _involved_object(cls, data: LogData) -> dict[str, Any]:
+        involved = cls._json_payload(data).get("involvedObject")
+        return involved if isinstance(involved, dict) else {}
+
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        json_payload = self._json_payload(data)
-        involved = json_payload.get("involvedObject")
+        involved = self._involved_object(data)
         return (
-                self._resource_type(data) == "k8s_cluster"
-                and isinstance(involved, dict)
-                and involved.get("kind") == "Job"
-                and self._severity_at_least(data, "WARNING")
+            self._resource_type(data) == "k8s_cluster"
+            and involved.get("kind") == "Job"
+            and self._severity_at_least(data, "WARNING")
         )
 
     def get_title(self, data: LogData) -> str:
-        involved = self._json_payload(data).get("involvedObject") or {}
+        involved = self._involved_object(data)
         ns = str(involved.get("namespace") or self._get_label(data, "namespace", "namespace_name"))
         job = str(involved.get("name") or self._get_label(data, "job_name"))
-        return f" ❌ 數據中台 CronJob 失敗: {job} (Namespace: {ns})"
+        return f"數據中台 CronJob 失敗: {job} (Namespace: {ns})"
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P3
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        involved = self._json_payload(data).get("involvedObject") or {}
-        ns = str(involved.get("namespace") or self._get_label(data, "namespace", "namespace_name"))
-        job = str(involved.get("name") or self._get_label(data, "job_name"))
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("命名空間", ns),
-            ("排程名稱", job),
-            ("當前狀況", "偵測到 CronJob 相關 Job 產生 WARNING 以上日誌，請至 Cloud Logging 檢查 Pod 錯誤日誌。"),
-            ("時間", data.timestamp),
+            (
+                "Namespace",
+                lambda d: str(
+                    self._involved_object(d).get("namespace")
+                    or self._get_label(d, "namespace", "namespace_name")
+                ),
+            ),
+            (
+                "Job",
+                lambda d: str(
+                    self._involved_object(d).get("name")
+                    or self._get_label(d, "job_name")
+                ),
+            ),
+            (
+                "Information",
+                lambda d: "偵測到 CronJob 相關 Job 產生 WARNING 以上日誌，請至 Cloud Logging 檢查 Pod 錯誤日誌。",
+            ),
         ]
 
 
 class GceOomKillerLogHandler(BaseLogHandler):
     """6. GCE / GKE Node Out of Memory 告警"""
+
+    _OOM_KEYWORD = "Out of memory"
 
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
@@ -195,23 +219,22 @@ class GceOomKillerLogHandler(BaseLogHandler):
             return False
         json_msg = str(self._json_payload(data).get("message") or "")
         text_msg = self._text_payload(data)
-        return ("Out of memory" in json_msg) or ("Out of memory" in text_msg)
+        return (self._OOM_KEYWORD in json_msg) or (self._OOM_KEYWORD in text_msg)
 
     def get_title(self, data: LogData) -> str:
-        proj = data.project_id or "unknown"
-        instance_id = self._get_label(data, "instance_id")
-        return f"[{proj}] 💥 GCE 記憶體不足 (Out of memory): {instance_id}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        instance_id = self._get_label(data, "instance_id", default="")
+        return f"[{level.upper()}] GCE 記憶體不足 (Out of memory) {instance_id}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P1
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        instance_id = self._get_label(data, "instance_id")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("主機 ID", instance_id),
-            ("說明", "主機日誌出現 Out of memory，請檢查記憶體使用率與被終止的行程。"),
-            ("時間", data.timestamp),
+            ("Instance_ID", lambda d: self._get_label(d, "instance_id")),
+            ("Zone", lambda d: self._get_label(d, "zone", "location")),
+            ("Information", lambda d: "主機日誌出現 Out of memory，請檢查記憶體使用率與被終止的行程。"),
         ]
 
     def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
@@ -225,66 +248,66 @@ class GkeKubeletErrorLogHandler(BaseLogHandler):
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        log_name = self._log_name(data)
         return (
-                self._resource_type(data) == "k8s_node"
-                and "/kubelet" in log_name
-                and self._severity_at_least(data, "ERROR")
+            self._resource_type(data) == "k8s_node"
+            and "/kubelet" in self._log_name(data)
+            and self._severity_at_least(data, "ERROR")
         )
 
     def get_title(self, data: LogData) -> str:
-        node = self._get_label(data, "node_name")
-        return f"❌ GKE Kubelet 異常: {node}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        node = self._get_label(data, "node_name", default="")
+        return f"[{level.upper()}] GKE Kubelet 異常 {node}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P1
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        node = self._get_label(data, "node_name")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("異常節點", node),
+            ("Node", lambda d: self._get_label(d, "node_name")),
             (
-                "當前狀況",
-                "Kubelet 持續產生 Error 等級日誌，請檢查節點狀態（`kubectl get nodes`）與是否發生 OOM 或 Disk Pressure。",
+                "Information",
+                lambda d: "Kubelet 持續產生 Error 等級日誌，請檢查節點狀態（`kubectl get nodes`）與是否發生 OOM 或 Disk Pressure。",
             ),
-            ("時間", data.timestamp),
         ]
 
 
 class GkeKubeDnsErrorLogHandler(BaseLogHandler):
     """8. GKE CoreDNS/Kube-DNS 異常錯誤告警"""
 
+    _DNS_CONTAINERS = {"kubedns", "coredns"}
+
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        labels = self._labels(data)
         return (
-                self._resource_type(data) == "k8s_container"
-                and labels.get("namespace_name") == "kube-system"
-                and labels.get("container_name") == "kubedns"
-                and self._severity_at_least(data, "ERROR")
+            self._resource_type(data) == "k8s_container"
+            and self._get_label(data, "namespace_name", default="") == "kube-system"
+            and self._get_label(data, "container_name", default="") in self._DNS_CONTAINERS
+            and self._severity_at_least(data, "ERROR")
         )
 
     def get_title(self, data: LogData) -> str:
-        pod = self._get_label(data, "pod_name")
-        return f"❌ GKE kube-dns 異常: {pod}"
+        level = data.severity.value if data.severity else LogLevel.INFO.value
+        pod = self._get_label(data, "pod_name", default="")
+        return f"[{level.upper()}] GKE kube-dns 異常 {pod}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P1
 
-    def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        location = self._get_label(data, "location", "zone")
-        namespace = self._get_label(data, "namespace_name", "namespace", default="kube-system")
-        pod = self._get_label(data, "pod_name")
+    @property
+    def primary_extract_map(self) -> list:
         return [
-            ("專案 ID", data.project_id or data.project),
-            ("位置", location),
-            ("命名空間", namespace),
-            ("異常 Pod", pod),
+            ("Location", lambda d: self._get_label(d, "location", "zone")),
+            ("Namespace", lambda d: self._get_label(d, "namespace_name", "namespace", default="kube-system")),
+            ("Pod", lambda d: self._get_label(d, "pod_name")),
             (
-                "風險說明",
-                f"kube-dns/CoreDNS 異常可能影響叢集內 Service Discovery；建議執行 `kubectl logs -n {namespace} {pod}` 並檢查上游 DNS。",
+                "Information",
+                lambda d: (
+                    f"kube-dns/CoreDNS 異常可能影響叢集內 Service Discovery；建議執行 "
+                    f"`kubectl logs -n {self._get_label(d, 'namespace_name', 'namespace', default='kube-system')} "
+                    f"{self._get_label(d, 'pod_name')}` 並檢查上游 DNS。"
+                ),
             ),
-            ("時間", data.timestamp),
         ]

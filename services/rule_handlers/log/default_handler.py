@@ -4,7 +4,16 @@ from urllib.parse import quote
 
 import structlog
 
-from domain.enums import LogLevel, NotificationPriority, NotificationTarget, VTeamTag
+from common.config import Settings
+from domain.enums import (
+    Department,
+    LogLevel,
+    NotificationPriority,
+    NotificationTarget,
+    ResponderTag,
+    VTeamTag,
+    WebHook,
+)
 from domain.models import LogData, Notification
 from services.rule_handlers import RuleHandler
 
@@ -58,6 +67,8 @@ class BaseLogHandler(RuleHandler, ABC):
         LogLevel.NOTICE: NotificationPriority.P4,
         LogLevel.INFO: NotificationPriority.P4,
     }
+
+    settings = Settings()
 
     @staticmethod
     def _raw(data: LogData) -> dict[str, Any]:
@@ -137,7 +148,8 @@ class BaseLogHandler(RuleHandler, ABC):
         name = data.log_name or self._resource_type(data) or "unknown-log"
         return f"Log Alert: [{level.upper()}] {name}"
 
-    def get_payload_extract_map(self, data: LogData) -> dict[str, str] | None:
+    @property
+    def primary_extract_map(self) -> list | None:
         return None
 
     def get_primary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
@@ -146,11 +158,11 @@ class BaseLogHandler(RuleHandler, ABC):
             if value := getter(data):
                 parts.append((key, value))
 
-        extract_map = self.get_payload_extract_map(data)
-        if extract_map:
-            for display_name, path in extract_map.items():
-                if value := get_value_from_path(data.raw_data, path):
-                    parts.append((display_name, value))
+        if self.primary_extract_map:
+            for key, getter in self.primary_extract_map:
+                if value := getter(data):
+                    parts.append((key, value))
+
         elif data.message:
             parts.append(("Message", data.message))
 
@@ -166,9 +178,6 @@ class BaseLogHandler(RuleHandler, ABC):
         if resource_type := self._resource_type(data):
             parts.append(("Resource", resource_type))
 
-        if self.get_payload_extract_map(data) and data.message:
-            parts.append(("Original Message", data.message))
-
         labels = self._labels(data)
         for key, value in labels.items():
             parts.append((key, value))
@@ -178,8 +187,9 @@ class BaseLogHandler(RuleHandler, ABC):
     def get_targets(self, data: LogData) -> list[NotificationTarget]:
         return [NotificationTarget.GOOGLE_CHAT]
 
-    def get_tags(self, data: LogData) -> list[str]:
-        tags: list[str] = []
+    def get_tags(self, data: LogData) -> list:
+        tags: list = [ResponderTag[Department.SRE.name].value]
+
         if data.vteam and data.vteam in VTeamTag.__members__:
             vteam_tag = VTeamTag[data.vteam].value
             if vteam_tag not in tags:
@@ -199,6 +209,9 @@ class BaseLogHandler(RuleHandler, ABC):
             links.append(("URL", url))
 
         return links
+
+    def get_webhook_url(self, data: LogData) -> WebHook | None:
+        return WebHook[self.settings.google_chat_webhook_url]
 
     def get_alias(self, data: LogData) -> str | None:
         return None
@@ -221,5 +234,7 @@ class BaseLogHandler(RuleHandler, ABC):
             tags=self.get_tags(data),
             alias=self.get_alias(data),
             metadata=data.raw_data,
+            webhook=self.get_webhook_url(data),
         )
+
         return [notification]

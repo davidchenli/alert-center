@@ -120,6 +120,7 @@ class ProcessMessage:
         except Exception as e:
             logger.exception("Error processing message", error=str(e), message_data=message.data)
             self._send_fallback_notification(e, message)
+            raise
 
     def run(self) -> None:
         logger.info("Starting message processing...")
