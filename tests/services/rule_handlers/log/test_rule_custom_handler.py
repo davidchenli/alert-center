@@ -376,19 +376,38 @@ class TestCustomHandlers:
             assert primary["Job"] == "etl-hourly"
 
     @pytest.mark.parametrize(
-        "res_type,json_msg,text_msg,expected",
+        "res_type,json_msg,text_msg,reason,involved_name,expected",
         [
-            ("gce_instance", "Out of memory: Kill process 4242", "", True),
-            ("gce_instance", "", "Out of memory in node", True),
-            ("gce_instance", "all good", "normal log", False),
-            ("k8s_node", "Out of memory: Kill process 4242", "", False),
+            ("gce_instance", "Out of memory: Kill process 4242", "", None, None, True),
+            ("gce_instance", "", "Out of memory in node", None, None, True),
+            ("gce_instance", "all good", "normal log", None, None, False),
+            (
+                    "k8s_node",
+                    "Memory cgroup out of memory: Killed process 302453",
+                    "",
+                    "OOMKilling",
+                    "gke-dev-cdc-cluster-broker-pool-e9334447-evv3",
+                    True,
+            ),
+            ("k8s_container", "Container killed due to OOMKilled", "", None, None, True),
+            ("k8s_node", "normal node log", "", None, None, False),
         ],
     )
-    def test_gce_oom_killer_handler(self, res_type, json_msg, text_msg, expected):
+    def test_gce_oom_killer_handler(
+            self, res_type, json_msg, text_msg, reason, involved_name, expected
+    ):
         handler = GceOomKillerLogHandler()
-        raw: dict[str, Any] = {"jsonPayload": {"message": json_msg}}
+        json_payload: dict[str, Any] = {"message": json_msg}
+        if reason:
+            json_payload["reason"] = reason
+        if involved_name:
+            json_payload["involvedObject"] = {"kind": "Node", "name": involved_name}
+
+        raw: dict[str, Any] = {"jsonPayload": json_payload}
         if text_msg:
             raw["textPayload"] = text_msg
+
+        expected_target = involved_name or "gce-oom-1"
         data = build_log_data(
             severity=LogLevel.ERROR,
             resource={"type": res_type},
@@ -400,11 +419,15 @@ class TestCustomHandlers:
         if expected:
             notif = handler.build_notifications(data)[0]
             assert notif.priority == NotificationPriority.P1
-            assert notif.title == "[ERROR] GCE 記憶體不足 (Out of memory) gce-oom-1"
+            assert notif.title == f"[ERROR] OOM 告警 {expected_target}"
             primary = dict(notif.primary_parts)
-            assert primary["Instance_ID"] == "gce-oom-1"
+            assert primary["Target"] == expected_target
             assert primary["Zone"] == "asia-east1-a"
+            if reason:
+                assert primary["Reason"] == reason
             assert any("OOM 日誌詳情" in str(item) for item in notif.secondary_parts)
+        else:
+            assert handler.build_notifications(data) == []
 
     def test_gke_kubelet_error_handler(self):
         handler = GkeKubeletErrorLogHandler()

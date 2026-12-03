@@ -209,23 +209,44 @@ class K8sJobWarningLogHandler(BaseLogHandler):
 
 
 class GceOomKillerLogHandler(BaseLogHandler):
-    """6. GCE / GKE Node Out of Memory 告警"""
+    """6. GCE / GKE Node / Container Out of Memory 告警"""
 
-    _OOM_KEYWORD = "Out of memory"
+    _OOM_KEYWORDS = ("out of memory", "oomkilled", "oomkilling")
+    _ALLOWED_RESOURCES = {"gce_instance", "k8s_node", "k8s_cluster", "k8s_container"}
+
+    @classmethod
+    def _has_oom_signal(cls, data: LogData) -> bool:
+        json_msg = str(cls._json_payload(data).get("message") or "").lower()
+        reason = str(cls._json_payload(data).get("reason") or "").lower()
+        text_msg = cls._text_payload(data).lower()
+        combined = f"{json_msg}\n{reason}\n{text_msg}"
+        return any(kw in combined for kw in cls._OOM_KEYWORDS)
+
+    @classmethod
+    def _target_name(cls, data: LogData) -> str:
+        involved = cls._json_payload(data).get("involvedObject")
+        if isinstance(involved, dict):
+            name = involved.get("name")
+            if name is not None and str(name).strip():
+                return str(name).strip()
+        labels = data.labels if isinstance(data.labels, dict) else {}
+        for key in ("node_name", "instance_id"):
+            val = labels.get(key)
+            if val is not None and str(val).strip():
+                return str(val).strip()
+        return ""
 
     def can_handle(self, data: LogData) -> bool:
         if not isinstance(data, LogData):
             return False
-        if self._resource_type(data) != "gce_instance":
+        if self._resource_type(data) not in self._ALLOWED_RESOURCES:
             return False
-        json_msg = str(self._json_payload(data).get("message") or "")
-        text_msg = self._text_payload(data)
-        return (self._OOM_KEYWORD in json_msg) or (self._OOM_KEYWORD in text_msg)
+        return self._has_oom_signal(data)
 
     def get_title(self, data: LogData) -> str:
         level = data.severity.value if data.severity else LogLevel.INFO.value
-        instance_id = self._get_label(data, "instance_id", default="")
-        return f"[{level.upper()}] GCE 記憶體不足 (Out of memory) {instance_id}".strip()
+        target = self._target_name(data)
+        return f"[{level.upper()}] OOM 告警 {target}".strip()
 
     def get_priority(self, data: LogData) -> NotificationPriority:
         return NotificationPriority.P1
@@ -233,13 +254,14 @@ class GceOomKillerLogHandler(BaseLogHandler):
     @property
     def primary_extract_map(self) -> list:
         return [
-            ("Instance_ID", lambda d: self._get_label(d, "instance_id")),
+            ("Target", lambda d: self._target_name(d)),
+            ("Reason", lambda d: self._json_payload(d).get("reason")),
             ("Zone", lambda d: self._get_label(d, "zone", "location")),
-            ("Information", lambda d: "主機日誌出現 Out of memory，請檢查記憶體使用率與被終止的行程。"),
+            ("Information", lambda d: "偵測到 Out of Memory / OOMKilled 事件，請檢查記憶體使用率與被終止的行程。"),
         ]
 
     def get_secondary_parts(self, data: LogData) -> list[tuple[str, Any] | str]:
-        detail = self._truncate_detail(self._text_payload(data) or str(self._json_payload(data)))
+        detail = self._truncate_detail(self._extract_error_message(data) or str(self._json_payload(data)))
         return [*super().get_secondary_parts(data), ("OOM 日誌詳情", f"<pre><code>{detail}</code></pre>")]
 
 
