@@ -1,8 +1,8 @@
-ksa:
-namespace:
-service_pool:
-
-env: "test"
+env: test
+namespace: monitor
+ksa: monitor-sa
+nodepool: default-amd
+image: asia-east1-docker.pkg.dev/gcp-20261001-001/common/python-monitor:test-latest
 projectId: "gcp-20261001-001"
 
 serverName: alert-center
