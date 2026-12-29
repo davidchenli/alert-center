@@ -2,7 +2,7 @@ env: "prod"
 namespace: monitor
 ksa: monitor-sa
 nodepool: default-amd
-image: asia-east1-docker.pkg.dev/gcp-20261001-001/common/python-monitor:prod-latest
+image: asia-east1-docker.pkg.dev/gcp-20261001-001/common/monitor-alert-center:prod-latest
 projectId: "gcp-20261001-003"
 
 serverName: alert-center
